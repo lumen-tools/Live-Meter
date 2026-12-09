@@ -55,7 +55,7 @@ jobs:
           echo "Windows: download LiveMeter.exe and run it. Mac (macOS 14.2 or newer): download LiveMeter-macOS.zip, unzip it and open Live Meter.app (see README)." >> "$NOTES_FILE"
           ls artifacts/*/* >/dev/null 2>&1 || { echo "Nothing was built."; exit 1; }
           # The release of this version, drafts included (drafts have no tag yet).
-          RELEASE=$(gh api "repos/${REPO}/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id) \(.draft)\"" | head -n 1)
+          RELEASE=$(gh api "repos/${REPO}/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\" or (.draft and .name == \"Live Meter $(cat VERSION)\")) | \"\(.id) \(.draft)\"" | head -n 1)
           if [ -z "$RELEASE" ]; then
             gh release create "$TAG" artifacts/*/* --draft --target "${GITHUB_SHA}" \
               --repo "$REPO" --title "Live Meter $(cat VERSION)" --notes-file "$NOTES_FILE"
@@ -64,7 +64,7 @@ jobs:
           RELEASE_ID=${RELEASE%% *}
           IS_DRAFT=${RELEASE##* }
           if [ "$IS_DRAFT" = "true" ]; then
-            gh api -X PATCH "repos/${REPO}/releases/$RELEASE_ID" -f target_commitish="${GITHUB_SHA}" \
+            gh api -X PATCH "repos/${REPO}/releases/$RELEASE_ID" -f tag_name="$TAG" -f target_commitish="${GITHUB_SHA}" \
               -F body=@"$NOTES_FILE" >/dev/null
           else
             gh api -X PATCH "repos/${REPO}/git/refs/tags/$TAG" -f sha="${GITHUB_SHA}" -F force=true >/dev/null
