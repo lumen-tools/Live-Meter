@@ -358,7 +358,10 @@ std::wstring keyName (unsigned vk)
     }
     wchar_t text[64] = {};
     if (GetKeyNameTextW ((LONG) (scan << 16), text, 64) > 0)
+    {
+        CharUpperW (text); // Windows names some keys in lower case (e.g. "ö"): shortcuts show "Ö"
         return text;
+    }
     return L"Key " + std::to_wstring (vk);
 }
 
