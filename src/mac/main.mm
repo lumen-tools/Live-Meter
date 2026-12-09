@@ -450,11 +450,18 @@ static NSColor* rgb (int r, int g, int b, CGFloat alpha = 1) { return [NSColor c
     // Header, like the group titles in Head Tracking Host: the device and its number of channels.
     NSMutableParagraphStyle* left = [[NSMutableParagraphStyle alloc] init];
     left.lineBreakMode = NSLineBreakByTruncatingTail;
-    NSString* header = channels > 0 ? [NSString stringWithFormat:@"%@  \u00b7  %@", tap.deviceName, layoutName ([tap layout], true)]
-                                     : (tap.problem.length > 0 ? tap.problem : @"No output device");
-    [header drawInRect:NSMakeRect (10, 10, bounds.size.width - 20, headerHeight)
-        withAttributes:@{ NSFontAttributeName: [NSFont boldSystemFontOfSize:11 * big], NSForegroundColorAttributeName: secondary,
-                          NSParagraphStyleAttributeName: left }];
+    // The speaker setup always stays visible after the name; only a long device name is shortened.
+    NSString* name = channels > 0 ? tap.deviceName : (tap.problem.length > 0 ? tap.problem : @"No output device");
+    NSString* setup = channels > 0 ? [NSString stringWithFormat:@"  \u00b7  %@", layoutName ([tap layout], true)] : @"";
+    NSDictionary* headerAttributes = @{ NSFontAttributeName: [NSFont boldSystemFontOfSize:11 * big],
+                                        NSForegroundColorAttributeName: secondary, NSParagraphStyleAttributeName: left };
+    const CGFloat headerWidth = bounds.size.width - 20;
+    const CGFloat setupWidth = std::ceil ([setup sizeWithAttributes:headerAttributes].width);
+    const CGFloat nameWidth = std::min (std::ceil ([name sizeWithAttributes:headerAttributes].width),
+                                        std::max ((CGFloat) 0, headerWidth - setupWidth));
+    [name drawInRect:NSMakeRect (10, 10, nameWidth, headerHeight) withAttributes:headerAttributes];
+    if (setup.length > 0)
+        [setup drawInRect:NSMakeRect (10 + nameWidth, 10, setupWidth, headerHeight) withAttributes:headerAttributes];
 
     // Bars, -60 dB to 0 dB, in Head Tracking Host's order and with its channel names.
     NSMutableParagraphStyle* centre = [[NSMutableParagraphStyle alloc] init];

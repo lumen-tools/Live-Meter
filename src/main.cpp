@@ -537,10 +537,24 @@ void paintOverlay (HWND hwnd)
                                     CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
     HGDIOBJ oldFont = SelectObject (dc, headerFont);
     const auto layout = channelLayout (channels, channelMask);
-    const std::wstring header = channels > 0 ? getDeviceName() + L"  \u00b7  " + layoutName (layout, true)
-                                             : std::wstring (L"No playback device");
+    // The speaker setup always stays visible on the right; only a long device name is shortened.
+    const std::wstring name = channels > 0 ? getDeviceName() : std::wstring (L"No playback device");
+    const std::wstring setup = channels > 0 ? L"  \u00b7  " + layoutName (layout, true) : std::wstring();
     RECT headerArea { l.padding, l.padding, w - l.padding, l.padding + l.headerHeight };
-    DrawTextW (dc, header.c_str(), -1, &headerArea, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    SIZE setupSize {};
+    if (! setup.empty())
+        GetTextExtentPoint32W (dc, setup.c_str(), (int) setup.size(), &setupSize);
+    RECT nameArea = headerArea;
+    nameArea.right = std::max (nameArea.left, nameArea.right - (int) setupSize.cx);
+    RECT nameUsed = nameArea; // how wide the (possibly shortened) name really is
+    DrawTextW (dc, name.c_str(), -1, &nameUsed, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX | DT_CALCRECT);
+    nameUsed.right = std::min (nameUsed.right, nameArea.right);
+    DrawTextW (dc, name.c_str(), -1, &nameArea, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    if (! setup.empty())
+    {
+        RECT setupArea { nameUsed.right, headerArea.top, headerArea.right, headerArea.bottom };
+        DrawTextW (dc, setup.c_str(), -1, &setupArea, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX);
+    }
 
     // Bars, -60 dB to 0 dB, in Head Tracking Host's order and with its channel names.
     HFONT labelFont = CreateFontW (-l.labelFont, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
