@@ -1,0 +1,29 @@
+#include <windows.h>
+#include "resource.h"
+
+IDI_APP ICON "../assets/app.ico"
+1 RT_MANIFEST "app.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     LM_VERSION_NUMBERS
+PRODUCTVERSION  LM_VERSION_NUMBERS
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName", "lumen-tools"
+      VALUE "FileDescription", "Live Meter"
+      VALUE "FileVersion", LM_VERSION_STRING
+      VALUE "ProductName", "Live Meter"
+      VALUE "ProductVersion", LM_VERSION_STRING
+      VALUE "LegalCopyright", "Copyright (c) 2026 lumen-tools and contributors (MIT)"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

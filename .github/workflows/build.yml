@@ -1,0 +1,80 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build LiveMeter.exe (MinGW-w64)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q g++-mingw-w64-x86-64
+          ./build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiveMeter-Windows
+          path: build/LiveMeter.exe
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Live Meter.app (Apple Silicon + Intel)
+        run: ./build-mac.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LiveMeter-macOS
+          path: build/LiveMeter-macOS.zip
+
+  release:
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Create or update the release (as a draft)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALL_OK: ${{ needs.windows.result == 'success' && needs.macos.result == 'success' }}
+        run: |
+          TAG="v$(cat VERSION)"
+          REPO="${GITHUB_REPOSITORY}"
+          NOTES_FILE="$(mktemp)"
+          if [ -f RELEASE_NOTES.md ]; then cat RELEASE_NOTES.md >> "$NOTES_FILE"; echo >> "$NOTES_FILE"; fi
+          echo "Windows: download LiveMeter.exe and run it. Mac (macOS 14.2 or newer): download LiveMeter-macOS.zip, unzip it and open Live Meter.app (see README)." >> "$NOTES_FILE"
+          ls artifacts/*/* >/dev/null 2>&1 || { echo "Nothing was built."; exit 1; }
+          # The release of this version, drafts included (drafts have no tag yet).
+          RELEASE=$(gh api "repos/${REPO}/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | \"\(.id) \(.draft)\"" | head -n 1)
+          if [ -z "$RELEASE" ]; then
+            gh release create "$TAG" artifacts/*/* --draft --target "${GITHUB_SHA}" \
+              --repo "$REPO" --title "Live Meter $(cat VERSION)" --notes-file "$NOTES_FILE"
+            exit 0
+          fi
+          RELEASE_ID=${RELEASE%% *}
+          IS_DRAFT=${RELEASE##* }
+          if [ "$IS_DRAFT" = "true" ]; then
+            gh api -X PATCH "repos/${REPO}/releases/$RELEASE_ID" -f target_commitish="${GITHUB_SHA}" \
+              -F body=@"$NOTES_FILE" >/dev/null
+          else
+            gh api -X PATCH "repos/${REPO}/git/refs/tags/$TAG" -f sha="${GITHUB_SHA}" -F force=true >/dev/null
+          fi
+          UPLOAD_URL=$(gh api "repos/${REPO}/releases/$RELEASE_ID" --jq .upload_url | sed 's/{.*}//')
+          for f in artifacts/*/*; do
+            NAME=$(basename "$f")
+            OLD=$(gh api "repos/${REPO}/releases/$RELEASE_ID/assets" --jq ".[] | select(.name == \"$NAME\") | .id")
+            [ -n "$OLD" ] && gh api -X DELETE "repos/${REPO}/releases/assets/$OLD"
+            gh api -X POST "${UPLOAD_URL}?name=${NAME}" -H "Content-Type: application/octet-stream" \
+              --input "$f" >/dev/null
+          done
+          [ "$ALL_OK" = "true" ] || echo "Not all builds succeeded - the release keeps the previous files of the failed platform."

@@ -1,1 +1,63 @@
-# Live-Meter
+# Live Meter
+
+**A small level meter overlay that shows which audio channels are really playing, also on top of games.**
+
+Live Meter shows the level of every channel that is played to your default output device: two bars
+for laptop speakers, eight for a 7.1 device such as VB-Audio HiFi-Cable or BlackHole. It works with
+any program, whether a game plays directly to your headphones or through a virtual surround setup.
+
+- **Overlay on top of games.** A separate, click-through window that never takes the focus, so the
+  game keeps running and playing sound. It injects nothing into games.
+- **Keyboard shortcut** to show and hide the overlay, freely configurable (default: Ctrl+Alt+M on
+  Windows, ⌃⌥M on the Mac).
+- **Lives in the tray** (Windows) or **the menu bar** (Mac). Click the icon for the settings.
+- **Follows the default output device** when you switch it.
+- Position (corner) and size (small, medium, large) of the overlay, start with Windows / at login.
+
+## Download
+
+From **[Releases](../../releases)**:
+
+| System | File |
+|---|---|
+| Windows 10/11 | `LiveMeter.exe` |
+| macOS 14.2 or newer | `LiveMeter-macOS.zip` |
+
+Both are portable, no installation needed.
+
+**Windows:** put `LiveMeter.exe` in its own folder (its settings file `LiveMeter.ini` is stored next
+to it) and start it. SmartScreen warns once because the program is not commercially signed:
+*More info*, then *Run anyway*.
+
+**Mac:** unzip and move *Live Meter.app* to *Applications*. On the first start, open it once, then
+go to *System Settings, Privacy & Security* and click *Open Anyway*. macOS then asks for permission
+to **record system audio**: allow it, otherwise the meter stays empty.
+
+## Using it
+
+- **Left-click** the tray or menu bar icon: settings window.
+- **Right-click**: *Show overlay*, *Settings...*, *Exit* / *Quit*.
+- **Shortcut:** click the shortcut button in the settings and press the new combination (at least
+  one modifier such as Ctrl, Alt, Shift or Win/⌘, or a single F key). Esc cancels. If another
+  program already uses the combination, Live Meter keeps the previous one and says so.
+- The overlay sits in the chosen corner of the screen with the active window. Bars light up blue
+  for every channel that gets sound (-60 dB to 0 dB); the header shows the device and its number
+  of channels.
+
+## Known limitations
+
+- Games in **true exclusive fullscreen** (Windows) cover the overlay. Borderless or windowed
+  fullscreen works, and so do most fullscreen games on Windows 10/11.
+- **Mac:** needs macOS 14.2 (Sonoma) or newer, because only then can apps record what is played to
+  an output device.
+
+## Build
+
+- **Windows** (cross-compiled on Linux with MinGW-w64): `./build.sh`, result `build/LiveMeter.exe`.
+- **Mac** (Xcode command line tools): `./build-mac.sh`, result `build/Live Meter.app` and
+  `build/LiveMeter-macOS.zip`.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Not affiliated with VB-Audio, Existential Audio (BlackHole), Microsoft
+or Apple.
