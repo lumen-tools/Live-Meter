@@ -355,7 +355,7 @@ static NSColor* rgb (int r, int g, int b, CGFloat alpha = 1) { return [NSColor c
 - (void) drawRect:(NSRect)dirty
 {
     // The colours of Head Tracking Host.
-    NSColor* background = rgb (0x2a, 0x2a, 0x2a, 0.94);
+    NSColor* background = rgb (0x2a, 0x2a, 0x2a); // see-through via the window's alphaValue
     NSColor* track = rgb (0x3a, 0x3a, 0x3c);
     NSColor* accent = rgb (0x0a, 0x84, 0xff);
     NSColor* secondary = rgb (0xa1, 0xa1, 0xa6);
@@ -455,6 +455,9 @@ static OSStatus hotkeyHandler (EventHandlerCallRef, EventRef, void*);
     overlay.level = NSScreenSaverWindowLevel;
     overlay.opaque = NO;
     overlay.backgroundColor = NSColor.clearColor;
+    // Same transparency as on Windows (SetLayeredWindowAttributes alpha 225): the whole overlay,
+    // bars and text included, is drawn at 225/255.
+    overlay.alphaValue = 225.0 / 255.0;
     overlay.hasShadow = NO;
     overlay.ignoresMouseEvents = YES;
     overlay.hidesOnDeactivate = NO;
