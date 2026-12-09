@@ -8,8 +8,8 @@ any program, whether a game plays directly to your headphones or through a virtu
 
 - **Overlay on top of games.** A separate, click-through window that never takes the focus, so the
   game keeps running and playing sound. It injects nothing into games.
-- **Keyboard shortcut** to show and hide the overlay, freely configurable (default: Ctrl+Alt+Ö on
-  Windows, ⌃⌥Ö on the Mac; on keyboards without Ö it is the key right of L).
+- **Keyboard shortcut** to show and hide the overlay, freely configurable (default: Ctrl+Alt+L on
+  Windows, ⌃⌥L on the Mac).
 - **Lives in the tray** (Windows) or **the menu bar** (Mac). Click the icon for the settings.
 - **Follows the default output device** when you switch it.
 - Position (corner) and size (small, medium, large) of the overlay, start with Windows / at login.

@@ -40,7 +40,7 @@ struct Settings
 {
     bool showOverlay = true;
     unsigned hotkeyMods = MOD_CONTROL | MOD_ALT;
-    unsigned hotkeyKey = VK_OEM_3;   // Ctrl+Alt+Ö on a German keyboard
+    unsigned hotkeyKey = 'L';       // Ctrl+Alt+L
     int corner = 1;          // 0 top left, 1 top right, 2 bottom left, 3 bottom right
     int size = 1;            // 0 small, 1 medium, 2 large
     bool startWithWindows = false;
@@ -100,10 +100,10 @@ void loadSettings()
     firstStart = GetFileAttributesW (iniPath.c_str()) == INVALID_FILE_ATTRIBUTES;
     settings.showOverlay      = readInt (L"ShowOverlay", 1) != 0;
     settings.hotkeyMods       = (unsigned) readInt (L"HotkeyModifiers", MOD_CONTROL | MOD_ALT);
-    settings.hotkeyKey        = (unsigned) readInt (L"HotkeyKey", VK_OEM_3);
-    // The first versions used Ctrl+Alt+M, which other programs often take: move to the new default.
-    if (settings.hotkeyMods == (MOD_CONTROL | MOD_ALT) && settings.hotkeyKey == 'M')
-        settings.hotkeyKey = VK_OEM_3;
+    settings.hotkeyKey        = (unsigned) readInt (L"HotkeyKey", 'L');
+    // Earlier defaults (Ctrl+Alt+M, Ctrl+Alt+Ö) move to the new default Ctrl+Alt+L.
+    if (settings.hotkeyMods == (MOD_CONTROL | MOD_ALT) && (settings.hotkeyKey == 'M' || settings.hotkeyKey == VK_OEM_3))
+        settings.hotkeyKey = 'L';
     settings.corner           = std::clamp (readInt (L"Position", 1), 0, 3);
     settings.size             = std::clamp (readInt (L"Size", 1), 0, 2);
     settings.startWithWindows = readInt (L"StartWithWindows", 0) != 0;
