@@ -32,7 +32,7 @@ struct Settings
 {
     bool showOverlay = true;
     UInt32 hotkeyCode = kVK_ANSI_L;                 // virtual key code
-    UInt32 hotkeyModifiers = controlKey | optionKey; // Carbon modifier flags
+    UInt32 hotkeyModifiers = cmdKey | optionKey;    // Carbon modifier flags
     NSString* hotkeyKeyName = @"L";
     NSInteger corner = 1;   // 0 top left, 1 top right, 2 bottom left, 3 bottom right
     NSInteger size = 1;     // 0 small, 1 medium, 2 large
@@ -42,17 +42,18 @@ static Settings settings;
 static void loadSettings()
 {
     NSUserDefaults* d = NSUserDefaults.standardUserDefaults;
-    [d registerDefaults:@{ @"ShowOverlay": @YES, @"HotkeyCode": @(kVK_ANSI_L), @"HotkeyModifiers": @(controlKey | optionKey),
+    [d registerDefaults:@{ @"ShowOverlay": @YES, @"HotkeyCode": @(kVK_ANSI_L), @"HotkeyModifiers": @(cmdKey | optionKey),
                            @"HotkeyKeyName": @"L", @"Position": @1, @"Size": @1 }];
     settings.showOverlay = [d boolForKey:@"ShowOverlay"];
     settings.hotkeyCode = (UInt32) [d integerForKey:@"HotkeyCode"];
     settings.hotkeyModifiers = (UInt32) [d integerForKey:@"HotkeyModifiers"];
     settings.hotkeyKeyName = ([d stringForKey:@"HotkeyKeyName"] ?: @"L").uppercaseString;
-    // Earlier defaults (⌃⌥M, ⌃⌥Ö) move to the new default ⌃⌥L.
-    if ((settings.hotkeyCode == kVK_ANSI_M || settings.hotkeyCode == kVK_ANSI_Semicolon)
+    // Earlier defaults (⌃⌥L, ⌃⌥M, ⌃⌥Ö) move to the new default ⌥⌘L (Mac standard: Command+Option).
+    if ((settings.hotkeyCode == kVK_ANSI_L || settings.hotkeyCode == kVK_ANSI_M || settings.hotkeyCode == kVK_ANSI_Semicolon)
         && settings.hotkeyModifiers == (controlKey | optionKey))
     {
         settings.hotkeyCode = kVK_ANSI_L;
+        settings.hotkeyModifiers = cmdKey | optionKey;
         settings.hotkeyKeyName = @"L";
     }
     settings.corner = std::clamp ((int) [d integerForKey:@"Position"], 0, 3);
