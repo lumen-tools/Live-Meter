@@ -448,7 +448,8 @@ void placeOverlay()
     const float scale = windowScale (overlayWindow);
     const auto l = overlayLayout (channelCount, scale);
     const int margin = (int) std::lround (16 * scale);
-    const RECT& m = mi.rcMonitor;
+    // The work area: the screen without the taskbar (wherever it is).
+    const RECT& m = mi.rcWork;
     const int x = (settings.corner % 2 == 0) ? m.left + margin : m.right - margin - l.width;
     // At the top a little lower, below a bar overlay at the screen edge (e.g. LT MangoHud): two
     // overlays that overlap keep pushing each other to the front.

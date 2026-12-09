@@ -488,11 +488,11 @@ static OSStatus hotkeyHandler (EventHandlerCallRef, EventRef, void*);
 {
     NSScreen* screen = NSScreen.mainScreen ?: NSScreen.screens.firstObject;
     const NSSize size = overlaySize (tap.channels);
-    const NSRect f = screen.frame;
+    // The visible area: the screen without the menu bar and the Dock.
+    const NSRect f = screen.visibleFrame;
     const CGFloat margin = 16;
     const CGFloat x = (settings.corner % 2 == 0) ? NSMinX (f) + margin : NSMaxX (f) - margin - size.width;
-    const CGFloat y = (settings.corner < 2) ? NSMaxY (f) - margin - size.height - (screen == NSScreen.screens.firstObject ? 24 : 0)
-                                            : NSMinY (f) + margin;
+    const CGFloat y = (settings.corner < 2) ? NSMaxY (f) - margin - size.height : NSMinY (f) + margin;
     const NSRect frame = NSMakeRect (x, y, size.width, size.height);
     if (! NSEqualRects (frame, overlay.frame))
         [overlay setFrame:frame display:YES];
