@@ -31,9 +31,9 @@ static float displayLevels[maxChannels];
 struct Settings
 {
     bool showOverlay = true;
-    UInt32 hotkeyCode = kVK_ANSI_M;                 // virtual key code
+    UInt32 hotkeyCode = kVK_ANSI_Semicolon;         // virtual key code: Ö on a German keyboard
     UInt32 hotkeyModifiers = controlKey | optionKey; // Carbon modifier flags
-    NSString* hotkeyKeyName = @"M";
+    NSString* hotkeyKeyName = @"Ö";
     NSInteger corner = 1;   // 0 top left, 1 top right, 2 bottom left, 3 bottom right
     NSInteger size = 1;     // 0 small, 1 medium, 2 large
 };
@@ -42,12 +42,18 @@ static Settings settings;
 static void loadSettings()
 {
     NSUserDefaults* d = NSUserDefaults.standardUserDefaults;
-    [d registerDefaults:@{ @"ShowOverlay": @YES, @"HotkeyCode": @(kVK_ANSI_M), @"HotkeyModifiers": @(controlKey | optionKey),
-                           @"HotkeyKeyName": @"M", @"Position": @1, @"Size": @1 }];
+    [d registerDefaults:@{ @"ShowOverlay": @YES, @"HotkeyCode": @(kVK_ANSI_Semicolon), @"HotkeyModifiers": @(controlKey | optionKey),
+                           @"HotkeyKeyName": @"Ö", @"Position": @1, @"Size": @1 }];
     settings.showOverlay = [d boolForKey:@"ShowOverlay"];
     settings.hotkeyCode = (UInt32) [d integerForKey:@"HotkeyCode"];
     settings.hotkeyModifiers = (UInt32) [d integerForKey:@"HotkeyModifiers"];
-    settings.hotkeyKeyName = [d stringForKey:@"HotkeyKeyName"] ?: @"M";
+    settings.hotkeyKeyName = [d stringForKey:@"HotkeyKeyName"] ?: @"Ö";
+    // The first versions used ⌃⌥M: move to the new default.
+    if (settings.hotkeyCode == kVK_ANSI_M && settings.hotkeyModifiers == (controlKey | optionKey))
+    {
+        settings.hotkeyCode = kVK_ANSI_Semicolon;
+        settings.hotkeyKeyName = @"Ö";
+    }
     settings.corner = std::clamp ((int) [d integerForKey:@"Position"], 0, 3);
     settings.size = std::clamp ((int) [d integerForKey:@"Size"], 0, 2);
 }
