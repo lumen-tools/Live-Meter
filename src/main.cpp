@@ -27,6 +27,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -342,6 +343,27 @@ std::vector<Channel> channelLayout (int count, unsigned mask)
     return result;
 }
 
+// The speaker setup's name (Mono, Stereo, Quad, 5.1, 7.1, 7.1.4), or the number of channels
+// for any other setup, e.g. "16 ch".
+std::wstring layoutName (const std::vector<Channel>& layout, bool shortForm)
+{
+    std::set<std::wstring> names;
+    for (const auto& c : layout)
+        names.insert (c.name);
+    using Names = std::set<std::wstring>;
+    const Names surround71 { L"L", L"R", L"C", L"Lfe", L"Lss", L"Rss", L"Lrs", L"Rrs" };
+    Names surround714 = surround71;
+    surround714.insert ({ L"Tfl", L"Tfr", L"Trl", L"Trr" });
+    if (layout.size() == 1)                                              return L"Mono";
+    if (names == Names { L"L", L"R" })                                    return L"Stereo";
+    if (names == Names { L"L", L"R", L"Ls", L"Rs" })                      return L"Quad";
+    if (names == Names { L"L", L"R", L"C", L"Lfe", L"Ls", L"Rs" })        return L"5.1";
+    if (names == surround71)                                              return L"7.1";
+    if (names == Names { L"L", L"R", L"C", L"Lfe", L"Ls", L"Rs", L"Lc", L"Rc" }) return L"7.1 wide";
+    if (names == surround714)                                             return L"7.1.4";
+    return std::to_wstring (layout.size()) + (shortForm ? L" ch" : L" channels");
+}
+
 //==============================================================================
 // Keyboard shortcut
 std::wstring keyName (unsigned vk)
@@ -514,7 +536,8 @@ void paintOverlay (HWND hwnd)
     HFONT headerFont = CreateFontW (-l.headerFont, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                                     CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
     HGDIOBJ oldFont = SelectObject (dc, headerFont);
-    const std::wstring header = channels > 0 ? getDeviceName() + L"  \u00b7  " + std::to_wstring (channels) + L" ch"
+    const auto layout = channelLayout (channels, channelMask);
+    const std::wstring header = channels > 0 ? getDeviceName() + L"  \u00b7  " + layoutName (layout, true)
                                              : std::wstring (L"No playback device");
     RECT headerArea { l.padding, l.padding, w - l.padding, l.padding + l.headerHeight };
     DrawTextW (dc, header.c_str(), -1, &headerArea, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
@@ -523,7 +546,6 @@ void paintOverlay (HWND hwnd)
     HFONT labelFont = CreateFontW (-l.labelFont, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                                    CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
     SelectObject (dc, labelFont);
-    const auto layout = channelLayout (channels, channelMask);
     const int barsWidth = channels * l.barWidth + std::max (0, channels - 1) * l.gap;
     int x = (w - barsWidth) / 2;
     const int top = l.padding + l.headerHeight;
@@ -703,7 +725,7 @@ void updateDeviceText()
     if (settingsWindow == nullptr)
         return;
     const int channels = channelCount;
-    const std::wstring text = channels > 0 ? L"Measuring: " + getDeviceName() + L" (" + std::to_wstring (channels) + L" channels)"
+    const std::wstring text = channels > 0 ? L"Measuring: " + getDeviceName() + L" (" + layoutName (channelLayout (channels, channelMask), false) + L")"
                                            : std::wstring (L"Measuring: no playback device");
     wchar_t current[512] = {};
     GetWindowTextW (control (idDevice), current, 512);

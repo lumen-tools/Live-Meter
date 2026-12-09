@@ -189,6 +189,13 @@ static std::vector<Channel> channelLayout (AudioObjectID device, int count)
             case kAudioChannelLabel_RightSurroundDirect: name = @"Rss"; order = 11; break;
             case kAudioChannelLabel_RearSurroundLeft:    name = @"Lrs"; order = 28; break;
             case kAudioChannelLabel_RearSurroundRight:   name = @"Rrs"; order = 29; break;
+            // Height speakers (7.1.4), with the names of the Windows version.
+            case kAudioChannelLabel_VerticalHeightLeft:  name = @"Tfl"; order = 13; break;
+            case kAudioChannelLabel_VerticalHeightRight: name = @"Tfr"; order = 15; break;
+            case kAudioChannelLabel_TopBackLeft:         name = @"Trl"; order = 16; break;
+            case kAudioChannelLabel_TopBackRight:        name = @"Trr"; order = 18; break;
+            case 52: /* kAudioChannelLabel_LeftTopRear */ name = @"Trl"; order = 16; break;
+            case 54: /* kAudioChannelLabel_RightTopRear */ name = @"Trr"; order = 18; break;
             default: break;
         }
         result.push_back ({ name, i, order });
@@ -210,6 +217,25 @@ static std::vector<Channel> channelLayout (AudioObjectID device, int count)
             c.name = [NSString stringWithFormat:@"%d", c.device + 1];
     std::stable_sort (result.begin(), result.end(), [] (const Channel& a, const Channel& b) { return a.order < b.order; });
     return result;
+}
+
+// The speaker setup's name (Mono, Stereo, Quad, 5.1, 7.1, 7.1.4), or the number of channels
+// for any other setup, e.g. "16 ch".
+static NSString* layoutName (const std::vector<Channel>& layout, bool shortForm)
+{
+    NSMutableSet* names = [NSMutableSet set];
+    for (const auto& c : layout)
+        [names addObject:c.name];
+    auto is = [&] (NSArray* wanted) { return [names isEqualToSet:[NSSet setWithArray:wanted]]; };
+    NSArray* surround71 = @[ @"L", @"R", @"C", @"Lfe", @"Lss", @"Rss", @"Lrs", @"Rrs" ];
+    if (layout.size() == 1)                                         return @"Mono";
+    if (is (@[ @"L", @"R" ]))                                        return @"Stereo";
+    if (is (@[ @"L", @"R", @"Ls", @"Rs" ]))                          return @"Quad";
+    if (is (@[ @"L", @"R", @"C", @"Lfe", @"Ls", @"Rs" ]))            return @"5.1";
+    if (is (surround71))                                             return @"7.1";
+    if (is (@[ @"L", @"R", @"C", @"Lfe", @"Ls", @"Rs", @"Lc", @"Rc" ])) return @"7.1 wide";
+    if (is ([surround71 arrayByAddingObjectsFromArray:@[ @"Tfl", @"Tfr", @"Trl", @"Trr" ]])) return @"7.1.4";
+    return [NSString stringWithFormat:shortForm ? @"%d ch" : @"%d channels", (int) layout.size()];
 }
 
 @interface AudioTap : NSObject
@@ -424,7 +450,7 @@ static NSColor* rgb (int r, int g, int b, CGFloat alpha = 1) { return [NSColor c
     // Header, like the group titles in Head Tracking Host: the device and its number of channels.
     NSMutableParagraphStyle* left = [[NSMutableParagraphStyle alloc] init];
     left.lineBreakMode = NSLineBreakByTruncatingTail;
-    NSString* header = channels > 0 ? [NSString stringWithFormat:@"%@  \u00b7  %d ch", tap.deviceName, channels]
+    NSString* header = channels > 0 ? [NSString stringWithFormat:@"%@  \u00b7  %@", tap.deviceName, layoutName ([tap layout], true)]
                                      : (tap.problem.length > 0 ? tap.problem : @"No output device");
     [header drawInRect:NSMakeRect (10, 10, bounds.size.width - 20, headerHeight)
         withAttributes:@{ NSFontAttributeName: [NSFont boldSystemFontOfSize:11 * big], NSForegroundColorAttributeName: secondary,
@@ -704,7 +730,7 @@ static OSStatus hotkeyHandler (EventHandlerCallRef, EventRef, void*);
 {
     if (settingsWindow == nil)
         return;
-    deviceLabel.stringValue = tap.channels > 0 ? [NSString stringWithFormat:@"Measuring: %@ (%d channels)", tap.deviceName, tap.channels]
+    deviceLabel.stringValue = tap.channels > 0 ? [NSString stringWithFormat:@"Measuring: %@ (%@)", tap.deviceName, layoutName ([tap layout], false)]
                                                : [NSString stringWithFormat:@"Measuring: %@", tap.problem.length > 0 ? tap.problem : @"no output device"];
 }
 

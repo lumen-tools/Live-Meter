@@ -43,8 +43,8 @@ to **record system audio**: allow it, otherwise the meter stays empty.
 - The overlay sits in the chosen corner of the screen with the active window. It looks like the
   input levels of [Head Tracking Host](https://github.com/lumen-tools/Head-Tracking-Host): the
   same channel names and order (L, R, C, Lfe, Lss, Rss, Lrs, Rrs for 7.1; Ls, Rs for 5.1), blue
-  bars from -60 dB to 0 dB and the same calm release. The header shows the device and its number
-  of channels.
+  bars from -60 dB to 0 dB and the same calm release. The header shows the device and its speaker
+  setup (Stereo, 5.1, 7.1, 7.1.4 ...), or its number of channels if it has no usual setup.
 - **Mac:** if the device has a speaker setup in *Audio MIDI Setup* (*Configure Speakers*), only the
   channels with a speaker are shown – e.g. BlackHole 16ch set up as 7.1 shows 8 bars, not 16.
 
