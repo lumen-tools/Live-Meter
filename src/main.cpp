@@ -450,7 +450,10 @@ void placeOverlay()
     const int margin = (int) std::lround (16 * scale);
     const RECT& m = mi.rcMonitor;
     const int x = (settings.corner % 2 == 0) ? m.left + margin : m.right - margin - l.width;
-    const int y = (settings.corner < 2) ? m.top + margin : m.bottom - margin - l.height;
+    // At the top a little lower, below a bar overlay at the screen edge (e.g. LT MangoHud): two
+    // overlays that overlap keep pushing each other to the front.
+    const int topOffset = (int) std::lround (40 * scale);
+    const int y = (settings.corner < 2) ? m.top + margin + topOffset : m.bottom - margin - l.height;
 
     RECT current;
     GetWindowRect (overlayWindow, &current);
