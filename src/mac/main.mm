@@ -156,9 +156,21 @@ static std::vector<Channel> channelLayout (AudioObjectID device, int count)
 {
     const auto labels = channelLabels (device);
     const bool hasRear = std::find (labels.begin(), labels.end(), kAudioChannelLabel_RearSurroundLeft) != labels.end();
+    // A channel with a speaker from Audio MIDI Setup's "Configure Speakers" (not unused, unknown
+    // or just numbered). If the device has any, only those are shown: BlackHole 16ch set up as
+    // 7.1 shows its 8 speakers, not 16 channels.
+    const auto isSpeaker = [] (AudioChannelLabel l)
+    {
+        return l != kAudioChannelLabel_Unused && l != kAudioChannelLabel_Unknown && l < kAudioChannelLabel_Discrete;
+    };
+    bool anySpeaker = false;
+    for (int i = 0; i < count && i < (int) labels.size(); ++i)
+        anySpeaker = anySpeaker || isSpeaker (labels[(size_t) i]);
     std::vector<Channel> result;
     for (int i = 0; i < count; ++i)
     {
+        if (anySpeaker && ! (i < (int) labels.size() && isSpeaker (labels[(size_t) i])))
+            continue;
         NSString* name = nil;
         int order = 100 + i;
         switch (i < (int) labels.size() ? labels[(size_t) i] : kAudioChannelLabel_Unknown)
@@ -182,7 +194,7 @@ static std::vector<Channel> channelLayout (AudioObjectID device, int count)
         result.push_back ({ name, i, order });
     }
     // Without a speaker layout: the usual macOS order of stereo, 5.1 and 7.1.
-    if (labels.empty())
+    if (! anySpeaker)
     {
         NSArray* names = count == 2 ? @[ @"L", @"R" ]
                        : count == 6 ? @[ @"L", @"R", @"C", @"Lfe", @"Ls", @"Rs" ]
@@ -358,8 +370,8 @@ static std::vector<Channel> channelLayout (AudioObjectID device, int count)
         _problem = opened ? @"Could not start recording" : @"Could not open the output device";
         return;
     }
-    _channels = channels;
     channelOrder = channelLayout (device, channels);
+    _channels = (int) channelOrder.size(); // the channels shown (all channels are measured)
 }
 @end
 
