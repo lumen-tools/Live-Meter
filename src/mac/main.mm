@@ -372,7 +372,7 @@ static OSStatus hotkeyHandler (EventHandlerCallRef, EventRef, void*);
 
     statusItem = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
     NSImage* image = [NSImage imageWithSystemSymbolName:@"chart.bar.fill" accessibilityDescription:@"Live Meter"];
-    image.template = YES;
+    [image setTemplate:YES]; // "template" is a C++ keyword in Objective-C++
     statusItem.button.image = image;
     statusItem.button.target = self;
     statusItem.button.action = @selector (statusItemClicked:);
