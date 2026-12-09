@@ -247,7 +247,8 @@ static std::vector<Channel> channelLayout (AudioObjectID device, int count)
     const AudioObjectID device = getDefaultOutputDevice();
     NSString* uid = deviceString (device, kAudioDevicePropertyDeviceUID);
     _deviceName = deviceString (device, kAudioObjectPropertyName);
-    const int channels = std::min (outputChannels (device), maxChannels);
+    const int tapWidth = outputChannels (device); // all channels of the tapped stream
+    const int channels = std::min (tapWidth, maxChannels);
     if (device == kAudioObjectUnknown || uid.length == 0 || channels == 0)
     {
         _problem = @"No output device";
@@ -266,7 +267,20 @@ static std::vector<Channel> channelLayout (AudioObjectID device, int count)
         return;
     }
 
-    NSDictionary* aggregate = @{
+    // Private device that only holds the tap (as in Apple's "Capturing system audio with Core Audio
+    // taps"). Without the output device itself in it, a device with its own inputs (e.g. BlackHole)
+    // adds no input channels - an input like that would count as microphone recording and stay
+    // silent without microphone permission. Fallback: with the output device as clock (as before).
+    NSDictionary* tapOnly = @{
+        @kAudioAggregateDeviceNameKey: @"Live Meter",
+        @kAudioAggregateDeviceUIDKey: NSUUID.UUID.UUIDString,
+        @kAudioAggregateDeviceIsPrivateKey: @YES,
+        @kAudioAggregateDeviceIsStackedKey: @NO,
+        @kAudioAggregateDeviceTapAutoStartKey: @YES,
+        @kAudioAggregateDeviceTapListKey: @[ @{ @kAudioSubTapDriftCompensationKey: @YES,
+                                                @kAudioSubTapUIDKey: description.UUID.UUIDString } ],
+    };
+    NSDictionary* withDevice = @{
         @kAudioAggregateDeviceNameKey: @"Live Meter",
         @kAudioAggregateDeviceUIDKey: NSUUID.UUID.UUIDString,
         @kAudioAggregateDeviceMainSubDeviceKey: uid,
@@ -277,34 +291,34 @@ static std::vector<Channel> channelLayout (AudioObjectID device, int count)
         @kAudioAggregateDeviceTapListKey: @[ @{ @kAudioSubTapDriftCompensationKey: @YES,
                                                 @kAudioSubTapUIDKey: description.UUID.UUIDString } ],
     };
-    if (AudioHardwareCreateAggregateDevice ((__bridge CFDictionaryRef) aggregate, &aggregateID) != noErr)
-    {
-        aggregateID = kAudioObjectUnknown;
-        [self stop];
-        _problem = @"Could not open the output device";
-        return;
-    }
-
     tapChannels = channels;
     std::atomic<int>* count = &tapChannels;
-    const OSStatus status = AudioDeviceCreateIOProcIDWithBlock (&procID, aggregateID, nullptr,
-        ^(const AudioTimeStamp*, const AudioBufferList* input, const AudioTimeStamp*, AudioBufferList*, const AudioTimeStamp*)
+    AudioDeviceIOBlock measure = ^(const AudioTimeStamp*, const AudioBufferList* input, const AudioTimeStamp*, AudioBufferList*, const AudioTimeStamp*)
         {
             // The tap's audio arrives as input (32-bit float); channels can be split over buffers.
+            // The aggregate device's input also holds the output device's own inputs, before the
+            // tap: e.g. BlackHole's 16 input channels (built-in speakers have none). They are
+            // skipped, so only the tap - the last tapWidth channels - is measured.
             const int wanted = count->load();
+            int total = 0;
+            for (UInt32 b = 0; b < input->mNumberBuffers; ++b)
+                total += std::max (1, (int) input->mBuffers[b].mNumberChannels);
+            int skip = std::max (0, total - tapWidth);
             int channel = 0;
             for (UInt32 b = 0; b < input->mNumberBuffers && channel < wanted; ++b)
             {
                 const AudioBuffer& buffer = input->mBuffers[b];
                 const int nc = std::max (1, (int) buffer.mNumberChannels);
                 const auto* samples = static_cast<const float*> (buffer.mData);
+                const int first = std::min (skip, nc); // channels of this buffer before the tap
+                skip -= first;
                 if (samples == nullptr)
                 {
-                    channel += nc;
+                    channel += nc - first;
                     continue;
                 }
                 const int frames = (int) (buffer.mDataByteSize / (sizeof (float) * (UInt32) nc));
-                for (int c = 0; c < nc && channel < wanted; ++c, ++channel)
+                for (int c = first; c < nc && channel < wanted; ++c, ++channel)
                 {
                     float peak = 0.0f;
                     for (int i = 0; i < frames; ++i)
@@ -313,11 +327,35 @@ static std::vector<Channel> channelLayout (AudioObjectID device, int count)
                     while (peak > old && ! peaks[channel].compare_exchange_weak (old, peak, std::memory_order_relaxed)) {}
                 }
             }
-        });
-    if (status != noErr || AudioDeviceStart (aggregateID, procID) != noErr)
+        };
+
+    bool opened = false, started = false;
+    for (NSDictionary* aggregate in @[ tapOnly, withDevice ])
+    {
+        if (AudioHardwareCreateAggregateDevice ((__bridge CFDictionaryRef) aggregate, &aggregateID) != noErr)
+        {
+            aggregateID = kAudioObjectUnknown;
+            continue;
+        }
+        opened = true;
+        if (AudioDeviceCreateIOProcIDWithBlock (&procID, aggregateID, nullptr, measure) == noErr
+            && AudioDeviceStart (aggregateID, procID) == noErr)
+        {
+            started = true;
+            break;
+        }
+        if (procID != nullptr)
+        {
+            AudioDeviceDestroyIOProcID (aggregateID, procID);
+            procID = nullptr;
+        }
+        AudioHardwareDestroyAggregateDevice (aggregateID);
+        aggregateID = kAudioObjectUnknown;
+    }
+    if (! started)
     {
         [self stop];
-        _problem = @"Could not start recording";
+        _problem = opened ? @"Could not start recording" : @"Could not open the output device";
         return;
     }
     _channels = channels;
