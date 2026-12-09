@@ -1,6 +1,6 @@
 # Live Meter
 
-**A small level meter overlay that shows which audio channels are really playing, also on top of games.**
+**A small level meter overlay that shows which audio channels are really playing.**
 
 Live Meter shows the level of every channel that is played to your default output device: two bars
 for laptop speakers, eight for a 7.1 device such as VB-Audio HiFi-Cable or BlackHole. It works with
