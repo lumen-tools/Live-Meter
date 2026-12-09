@@ -20,12 +20,12 @@ From **[Releases](../../releases)**:
 
 | System | File |
 |---|---|
-| Windows 10/11 | `LiveMeter.exe` |
-| macOS 14.2 or newer | `LiveMeter-macOS.zip` |
+| Windows 10/11 | `Live Meter.exe` |
+| macOS 14.2 or newer | `Live Meter macOS.zip` |
 
 Both are portable, no installation needed.
 
-**Windows:** put `LiveMeter.exe` in its own folder (its settings file `LiveMeter.ini` is stored next
+**Windows:** put `Live Meter.exe` in its own folder (its settings file `Live Meter.ini` is stored next
 to it) and start it. SmartScreen warns once because the program is not commercially signed:
 *More info*, then *Run anyway*.
 
@@ -40,8 +40,10 @@ to **record system audio**: allow it, otherwise the meter stays empty.
 - **Shortcut:** click the shortcut button in the settings and press the new combination (at least
   one modifier such as Ctrl, Alt, Shift or Win/⌘, or a single F key). Esc cancels. If another
   program already uses the combination, Live Meter keeps the previous one and says so.
-- The overlay sits in the chosen corner of the screen with the active window. Bars light up blue
-  for every channel that gets sound (-60 dB to 0 dB); the header shows the device and its number
+- The overlay sits in the chosen corner of the screen with the active window. It looks like the
+  input levels of [Head Tracking Host](https://github.com/lumen-tools/Head-Tracking-Host): the
+  same channel names and order (L, R, C, Lfe, Lss, Rss, Lrs, Rrs for 7.1; Ls, Rs for 5.1), blue
+  bars from -60 dB to 0 dB and the same calm release. The header shows the device and its number
   of channels.
 
 ## Known limitations
@@ -53,9 +55,9 @@ to **record system audio**: allow it, otherwise the meter stays empty.
 
 ## Build
 
-- **Windows** (cross-compiled on Linux with MinGW-w64): `./build.sh`, result `build/LiveMeter.exe`.
+- **Windows** (cross-compiled on Linux with MinGW-w64): `./build.sh`, result `build/Live Meter.exe`.
 - **Mac** (Xcode command line tools): `./build-mac.sh`, result `build/Live Meter.app` and
-  `build/LiveMeter-macOS.zip`.
+  `build/Live Meter macOS.zip`.
 
 ## License
 

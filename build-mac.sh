@@ -8,7 +8,7 @@ rm -rf "$APP" build/icon.iconset
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/icon.iconset
 clang++ -std=c++17 -fobjc-arc -O2 -arch arm64 -arch x86_64 -mmacosx-version-min=14.2 \
     src/mac/main.mm -o "$APP/Contents/MacOS/Live Meter" \
-    -framework Cocoa -framework Carbon -framework CoreAudio -framework ServiceManagement
+    -framework Cocoa -framework Carbon -framework CoreAudio -framework AudioToolbox -framework ServiceManagement
 sed "s/@VERSION@/$VERSION/g" src/mac/Info.plist > "$APP/Contents/Info.plist"
 for s in 16 32 128 256 512; do
     sips -z $s $s assets/icon-1024.png --out "build/icon.iconset/icon_${s}x${s}.png" >/dev/null
@@ -16,5 +16,5 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns build/icon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 codesign --force --deep --sign - "$APP"   # ad-hoc, so macOS can remember the permission
-ditto -c -k --keepParent "$APP" build/LiveMeter-macOS.zip
+ditto -c -k --keepParent "$APP" "build/Live Meter macOS.zip"
 echo "Built $APP ($VERSION)"

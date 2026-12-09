@@ -61,7 +61,7 @@ std::wstring findIniPath()
 {
     auto exe = exePath();
     auto folder = exe.substr (0, exe.find_last_of (L"\\/") + 1);
-    auto path = folder + L"LiveMeter.ini";
+    auto path = folder + L"Live Meter.ini";
     // Portable: next to the program, if that folder is writable.
     HANDLE h = CreateFileW (path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h != INVALID_HANDLE_VALUE)
@@ -78,7 +78,7 @@ std::wstring findIniPath()
     {
         std::wstring dir = std::wstring (appData) + L"\\Live Meter";
         CreateDirectoryW (dir.c_str(), nullptr);
-        result = dir + L"\\LiveMeter.ini";
+        result = dir + L"\\Live Meter.ini";
     }
     CoTaskMemFree (appData);
     return result;
@@ -305,17 +305,37 @@ DWORD WINAPI audioThread (LPVOID)
     return 0;
 }
 
-// Short names of the speaker positions, in the order WAVEFORMATEXTENSIBLE lists them.
-std::vector<std::wstring> channelNames (int count, unsigned mask)
+// The channels as Head Tracking Host shows them: its names (L, R, C, Lfe, Lss, Rss, Lrs, Rrs ...)
+// and its order (side surrounds before rear surrounds). device = channel index in the device's audio.
+struct Channel { std::wstring name; int device; int order; };
+
+std::vector<Channel> channelLayout (int count, unsigned mask)
 {
-    static const wchar_t* names[] = { L"L", L"R", L"C", L"LFE", L"BL", L"BR", L"FLC", L"FRC", L"BC",
-                                      L"SL", L"SR", L"TC", L"TFL", L"TFC", L"TFR", L"TBL", L"TBC", L"TBR" };
-    std::vector<std::wstring> result;
-    for (int bit = 0; bit < 18 && (int) result.size() < count; ++bit)
-        if ((mask & (1u << bit)) != 0)
-            result.push_back (names[bit]);
+    const bool hasSide = (mask & SPEAKER_SIDE_LEFT) != 0, hasBack = (mask & SPEAKER_BACK_LEFT) != 0;
+    // Speaker bit -> name and position in Head Tracking Host's order.
+    struct Entry { unsigned bit; const wchar_t* name; int order; };
+    const Entry entries[] = {
+        { SPEAKER_FRONT_LEFT, L"L", 1 },             { SPEAKER_FRONT_RIGHT, L"R", 2 },
+        { SPEAKER_FRONT_CENTER, L"C", 3 },           { SPEAKER_LOW_FREQUENCY, L"Lfe", 4 },
+        // 5.1 has one surround pair (Ls Rs); 7.1 has side (Lss Rss) and rear (Lrs Rrs) surrounds.
+        { SPEAKER_BACK_LEFT, hasSide ? L"Lrs" : L"Ls", hasSide ? 28 : 5 },
+        { SPEAKER_BACK_RIGHT, hasSide ? L"Rrs" : L"Rs", hasSide ? 29 : 6 },
+        { SPEAKER_FRONT_LEFT_OF_CENTER, L"Lc", 7 },  { SPEAKER_FRONT_RIGHT_OF_CENTER, L"Rc", 8 },
+        { SPEAKER_BACK_CENTER, L"Cs", 9 },
+        { SPEAKER_SIDE_LEFT, hasBack ? L"Lss" : L"Ls", hasBack ? 10 : 5 },
+        { SPEAKER_SIDE_RIGHT, hasBack ? L"Rss" : L"Rs", hasBack ? 11 : 6 },
+        { SPEAKER_TOP_CENTER, L"Tm", 12 },           { SPEAKER_TOP_FRONT_LEFT, L"Tfl", 13 },
+        { SPEAKER_TOP_FRONT_CENTER, L"Tfc", 14 },    { SPEAKER_TOP_FRONT_RIGHT, L"Tfr", 15 },
+        { SPEAKER_TOP_BACK_LEFT, L"Trl", 16 },       { SPEAKER_TOP_BACK_CENTER, L"Trc", 17 },
+        { SPEAKER_TOP_BACK_RIGHT, L"Trr", 18 } };
+    std::vector<Channel> result;
+    for (const auto& e : entries)
+        if ((mask & e.bit) != 0 && (int) result.size() < count)
+            result.push_back ({ e.name, (int) result.size(), e.order });
+    // Without a speaker layout (or more channels than speakers): numbers, in the device's order.
     while ((int) result.size() < count)
-        result.push_back (std::to_wstring (result.size() + 1));
+        result.push_back ({ std::to_wstring (result.size() + 1), (int) result.size(), 100 + (int) result.size() });
+    std::stable_sort (result.begin(), result.end(), [] (const Channel& a, const Channel& b) { return a.order < b.order; });
     return result;
 }
 
@@ -379,31 +399,35 @@ void setOverlayVisible (bool visible)
 //==============================================================================
 // Overlay
 float displayLevels[maxChannels];
-const COLORREF background = RGB (24, 24, 27), track = RGB (58, 58, 62), accent = RGB (10, 132, 255),
-               textColour = RGB (235, 235, 240), dimText = RGB (150, 150, 158);
+// The colours of Head Tracking Host.
+const COLORREF background = RGB (0x2a, 0x2a, 0x2a), track = RGB (0x3a, 0x3a, 0x3c), accent = RGB (0x0a, 0x84, 0xff),
+               secondary = RGB (0xa1, 0xa1, 0xa6);
 
 struct OverlayLayout
 {
-    int padding, barWidth, gap, barHeight, labelHeight, headerHeight, fontSize, width, height;
+    int padding, barWidth, gap, barHeight, labelHeight, headerHeight, labelFont, headerFont, width, height;
 };
 
+// Like Head Tracking Host's input levels: 4 px gaps, 10 px labels in a 14 px row; the size setting
+// scales the bars.
 OverlayLayout overlayLayout (int channels, float scale)
 {
-    static const int bars[]  = { 12, 18, 26 };
-    static const int heights[] = { 56, 84, 120 };
-    static const int fonts[] = { 11, 13, 16 };
+    static const int bars[]    = { 12, 18, 26 };
+    static const int heights[] = { 56, 80, 120 };
     OverlayLayout l {};
-    auto px = [scale] (int v) { return (int) std::lround (v * scale); };
-    l.padding = px (8);
-    l.barWidth = px (bars[settings.size]);
-    l.gap = px (settings.size == 0 ? 4 : 6);
-    l.barHeight = px (heights[settings.size]);
-    l.fontSize = px (fonts[settings.size]);
-    l.labelHeight = l.fontSize + px (4);
-    l.headerHeight = l.fontSize + px (6);
+    auto px = [scale] (float v) { return (int) std::lround (v * scale); };
+    const float big = settings.size == 2 ? 1.2f : 1.0f;
+    l.padding = px (10);
+    l.barWidth = px ((float) bars[settings.size]);
+    l.gap = px (4);
+    l.barHeight = px ((float) heights[settings.size]);
+    l.labelFont = px (10 * big);
+    l.labelHeight = px (14 * big);
+    l.headerFont = px (11 * big);
+    l.headerHeight = px (18 * big);
     const int n = std::max (channels, 2);
-    l.width = std::max (2 * l.padding + n * l.barWidth + (n - 1) * l.gap, px (settings.size == 0 ? 110 : 140));
-    l.height = 2 * l.padding + l.headerHeight + l.barHeight + l.labelHeight;
+    l.width = std::max (2 * l.padding + n * l.barWidth + (n - 1) * l.gap, px (settings.size == 0 ? 120.0f : 150.0f));
+    l.height = 2 * l.padding + l.headerHeight + l.barHeight + 2 + l.labelHeight;
     return l;
 }
 
@@ -443,6 +467,17 @@ void placeOverlay()
     }
 }
 
+void fillRounded (HDC dc, const RECT& r, COLORREF colour, int radius)
+{
+    HBRUSH brush = CreateSolidBrush (colour);
+    HGDIOBJ oldBrush = SelectObject (dc, brush);
+    HGDIOBJ oldPen = SelectObject (dc, GetStockObject (NULL_PEN));
+    RoundRect (dc, r.left, r.top, r.right + 1, r.bottom + 1, 2 * radius, 2 * radius);
+    SelectObject (dc, oldPen);
+    SelectObject (dc, oldBrush);
+    DeleteObject (brush);
+}
+
 void paintOverlay (HWND hwnd)
 {
     PAINTSTRUCT ps;
@@ -457,52 +492,54 @@ void paintOverlay (HWND hwnd)
     const float scale = windowScale (hwnd);
     const int channels = channelCount;
     const auto l = overlayLayout (channels, scale);
+    const int radius = std::max (1, (int) std::lround (2 * scale));
 
     HBRUSH bg = CreateSolidBrush (background);
     FillRect (dc, &client, bg);
     DeleteObject (bg);
-
-    HFONT font = CreateFontW (-l.fontSize, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                              CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-    HGDIOBJ oldFont = SelectObject (dc, font);
     SetBkMode (dc, TRANSPARENT);
+    SetTextColor (dc, secondary);
 
-    // Header: device and number of channels.
-    std::wstring name = getDeviceName();
-    std::wstring header = channels > 0 ? std::to_wstring (channels) + L" ch  " + name : L"No playback device";
+    // Header, like the group titles in Head Tracking Host: the device and its number of channels.
+    HFONT headerFont = CreateFontW (-l.headerFont, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                                    CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+    HGDIOBJ oldFont = SelectObject (dc, headerFont);
+    const std::wstring header = channels > 0 ? getDeviceName() + L"  \u00b7  " + std::to_wstring (channels) + L" ch"
+                                             : std::wstring (L"No playback device");
     RECT headerArea { l.padding, l.padding, w - l.padding, l.padding + l.headerHeight };
-    SetTextColor (dc, dimText);
-    DrawTextW (dc, header.c_str(), -1, &headerArea, DT_LEFT | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    DrawTextW (dc, header.c_str(), -1, &headerArea, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
 
-    // Bars: -60 dB to 0 dB.
-    const auto names = channelNames (channels, channelMask);
+    // Bars, -60 dB to 0 dB, in Head Tracking Host's order and with its channel names.
+    HFONT labelFont = CreateFontW (-l.labelFont, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                                   CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+    SelectObject (dc, labelFont);
+    const auto layout = channelLayout (channels, channelMask);
     const int barsWidth = channels * l.barWidth + std::max (0, channels - 1) * l.gap;
     int x = (w - barsWidth) / 2;
     const int top = l.padding + l.headerHeight;
-    HBRUSH trackBrush = CreateSolidBrush (track), fillBrush = CreateSolidBrush (accent);
-    for (int ch = 0; ch < channels; ++ch, x += l.barWidth + l.gap)
+    for (const auto& channel : layout)
     {
         RECT bar { x, top, x + l.barWidth, top + l.barHeight };
-        FillRect (dc, &bar, trackBrush);
-        const float level = displayLevels[ch];
+        fillRounded (dc, bar, track, radius);
+        const float level = displayLevels[channel.device];
         if (level > 0.001f)
         {
-            const float db = 20.0f * std::log10 (level);
+            const float db = std::max (-60.0f, 20.0f * std::log10 (level));
             const float amount = std::clamp ((db + 60.0f) / 60.0f, 0.0f, 1.0f);
             RECT fill = bar;
             fill.top = bar.bottom - (int) std::lround (amount * l.barHeight);
-            FillRect (dc, &fill, fillBrush);
+            if (fill.bottom - fill.top > 0)
+                fillRounded (dc, fill, accent, radius);
         }
-        RECT label { x - l.gap, top + l.barHeight, x + l.barWidth + l.gap, top + l.barHeight + l.labelHeight };
-        SetTextColor (dc, level > 0.001f ? textColour : dimText);
-        DrawTextW (dc, names[(size_t) ch].c_str(), -1, &label, DT_CENTER | DT_BOTTOM | DT_SINGLELINE | DT_NOPREFIX);
+        RECT label { x - l.gap, top + l.barHeight + 2, x + l.barWidth + l.gap, top + l.barHeight + 2 + l.labelHeight };
+        DrawTextW (dc, channel.name.c_str(), -1, &label, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        x += l.barWidth + l.gap;
     }
-    DeleteObject (trackBrush);
-    DeleteObject (fillBrush);
 
     BitBlt (target, 0, 0, w, h, dc, 0, 0, SRCCOPY);
     SelectObject (dc, oldFont);
-    DeleteObject (font);
+    DeleteObject (headerFont);
+    DeleteObject (labelFont);
     SelectObject (dc, oldBitmap);
     DeleteObject (bitmap);
     DeleteDC (dc);
@@ -526,9 +563,8 @@ LRESULT CALLBACK overlayProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
         {
             if (wParam == 1)
             {
-                // Levels: fast rise, calm fall.
-                for (int ch = 0; ch < maxChannels; ++ch)
-                    displayLevels[ch] = std::max (peaks[ch].exchange (0.0f), displayLevels[ch] * 0.85f);
+                                for (int ch = 0; ch < maxChannels; ++ch)
+                    displayLevels[ch] = std::max (peaks[ch].exchange (0.0f), displayLevels[ch] * 0.93f); // as in Head Tracking Host: slow, calm release
                 if (IsWindowVisible (hwnd))
                     InvalidateRect (hwnd, nullptr, FALSE);
             }

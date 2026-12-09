@@ -21,7 +21,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: LiveMeter-Windows
-          path: build/LiveMeter.exe
+          path: build/Live Meter.exe
 
   macos:
     runs-on: macos-latest
@@ -32,7 +32,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: LiveMeter-macOS
-          path: build/LiveMeter-macOS.zip
+          path: build/Live Meter macOS.zip
 
   release:
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
@@ -52,7 +52,7 @@ jobs:
           REPO="${GITHUB_REPOSITORY}"
           NOTES_FILE="$(mktemp)"
           if [ -f RELEASE_NOTES.md ]; then cat RELEASE_NOTES.md >> "$NOTES_FILE"; echo >> "$NOTES_FILE"; fi
-          echo "Windows: download LiveMeter.exe and run it. Mac (macOS 14.2 or newer): download LiveMeter-macOS.zip, unzip it and open Live Meter.app (see README)." >> "$NOTES_FILE"
+          echo "Windows: download Live Meter.exe and run it. Mac (macOS 14.2 or newer): download Live Meter macOS.zip, unzip it and open Live Meter.app (see README)." >> "$NOTES_FILE"
           ls artifacts/*/* >/dev/null 2>&1 || { echo "Nothing was built."; exit 1; }
           # The release of this version, drafts included (drafts have no tag yet).
           RELEASE=$(gh api "repos/${REPO}/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\" or (.draft and .name == \"Live Meter $(cat VERSION)\")) | \"\(.id) \(.draft)\"" | head -n 1)
@@ -72,9 +72,13 @@ jobs:
           UPLOAD_URL=$(gh api "repos/${REPO}/releases/$RELEASE_ID" --jq .upload_url | sed 's/{.*}//')
           for f in artifacts/*/*; do
             NAME=$(basename "$f")
-            OLD=$(gh api "repos/${REPO}/releases/$RELEASE_ID/assets" --jq ".[] | select(.name == \"$NAME\") | .id")
-            [ -n "$OLD" ] && gh api -X DELETE "repos/${REPO}/releases/assets/$OLD"
-            gh api -X POST "${UPLOAD_URL}?name=${NAME}" -H "Content-Type: application/octet-stream" \
+            ENCODED=$(jq -rn --arg n "$NAME" '$n|@uri')
+            # GitHub turns spaces in file names into dots: look for both spellings.
+            DOTTED=$(echo "$NAME" | tr ' ' '.')
+            for OLD in $(gh api "repos/${REPO}/releases/$RELEASE_ID/assets" --jq ".[] | select(.name == \"$NAME\" or .name == \"$DOTTED\") | .id"); do
+              gh api -X DELETE "repos/${REPO}/releases/assets/$OLD"
+            done
+            gh api -X POST "${UPLOAD_URL}?name=${ENCODED}" -H "Content-Type: application/octet-stream" \
               --input "$f" >/dev/null
           done
           [ "$ALL_OK" = "true" ] || echo "Not all builds succeeded - the release keeps the previous files of the failed platform."

@@ -14,6 +14,7 @@
 #import <CoreAudio/CoreAudio.h>
 #import <CoreAudio/AudioHardwareTapping.h>
 #import <CoreAudio/CATapDescription.h>
+#import <AudioToolbox/AudioToolbox.h>
 #import <ServiceManagement/ServiceManagement.h>
 
 #include <algorithm>
@@ -107,50 +108,94 @@ static int outputChannels (AudioObjectID device)
     return (int) list->mBuffers[0].mNumberChannels; // the first output stream (the one the tap records)
 }
 
-// Short names of the channels, from the device's preferred channel layout if it has one.
-static NSArray<NSString*>* channelNames (AudioObjectID device, int count)
+// The channels as Head Tracking Host shows them: its names (L, R, C, Lfe, Lss, Rss, Lrs, Rrs ...)
+// and its order (side surrounds before rear surrounds). device = channel index in the device's audio.
+struct Channel { NSString* name; int device; int order; };
+
+static std::vector<AudioChannelLabel> channelLabels (AudioObjectID device)
 {
-    NSMutableArray* names = [NSMutableArray array];
+    std::vector<AudioChannelLabel> labels;
     AudioObjectPropertyAddress a { kAudioDevicePropertyPreferredChannelLayout, kAudioObjectPropertyScopeOutput, kAudioObjectPropertyElementMain };
     UInt32 size = 0;
-    if (AudioObjectGetPropertyDataSize (device, &a, 0, nullptr, &size) == noErr && size >= sizeof (AudioChannelLayout))
+    if (AudioObjectGetPropertyDataSize (device, &a, 0, nullptr, &size) != noErr || size < sizeof (AudioChannelLayout))
+        return labels;
+    std::vector<UInt8> data (size);
+    auto* layout = reinterpret_cast<AudioChannelLayout*> (data.data());
+    if (AudioObjectGetPropertyData (device, &a, 0, nullptr, &size, layout) != noErr)
+        return labels;
+    if (layout->mChannelLayoutTag == kAudioChannelLayoutTag_UseChannelDescriptions)
     {
-        std::vector<UInt8> data (size);
-        auto* layout = reinterpret_cast<AudioChannelLayout*> (data.data());
-        if (AudioObjectGetPropertyData (device, &a, 0, nullptr, &size, layout) == noErr
-            && layout->mChannelLayoutTag == kAudioChannelLayoutTag_UseChannelDescriptions)
+        for (UInt32 i = 0; i < layout->mNumberChannelDescriptions; ++i)
+            labels.push_back (layout->mChannelDescriptions[i].mChannelLabel);
+        return labels;
+    }
+    // A layout tag (e.g. 7.1): let Core Audio list its channels.
+    const AudioChannelLayoutTag tag = layout->mChannelLayoutTag;
+    UInt32 expandedSize = 0;
+    if (tag == kAudioChannelLayoutTag_UseChannelBitmap
+        || AudioFormatGetPropertyInfo (kAudioFormatProperty_ChannelLayoutForTag, sizeof (tag), &tag, &expandedSize) != noErr
+        || expandedSize < sizeof (AudioChannelLayout))
+        return labels;
+    std::vector<UInt8> expanded (expandedSize);
+    auto* full = reinterpret_cast<AudioChannelLayout*> (expanded.data());
+    if (AudioFormatGetProperty (kAudioFormatProperty_ChannelLayoutForTag, sizeof (tag), &tag, &expandedSize, full) == noErr)
+        for (UInt32 i = 0; i < full->mNumberChannelDescriptions; ++i)
+            labels.push_back (full->mChannelDescriptions[i].mChannelLabel);
+    return labels;
+}
+
+static std::vector<Channel> channelLayout (AudioObjectID device, int count)
+{
+    const auto labels = channelLabels (device);
+    const bool hasRear = std::find (labels.begin(), labels.end(), kAudioChannelLabel_RearSurroundLeft) != labels.end();
+    std::vector<Channel> result;
+    for (int i = 0; i < count; ++i)
+    {
+        NSString* name = nil;
+        int order = 100 + i;
+        switch (i < (int) labels.size() ? labels[(size_t) i] : kAudioChannelLabel_Unknown)
         {
-            for (UInt32 i = 0; i < layout->mNumberChannelDescriptions && (int) names.count < count; ++i)
-            {
-                NSString* n = nil;
-                switch (layout->mChannelDescriptions[i].mChannelLabel)
-                {
-                    case kAudioChannelLabel_Left:               n = @"L"; break;
-                    case kAudioChannelLabel_Right:              n = @"R"; break;
-                    case kAudioChannelLabel_Center:             n = @"C"; break;
-                    case kAudioChannelLabel_LFEScreen:          n = @"LFE"; break;
-                    case kAudioChannelLabel_LeftSurround:       n = @"Ls"; break;
-                    case kAudioChannelLabel_RightSurround:      n = @"Rs"; break;
-                    case kAudioChannelLabel_RearSurroundLeft:   n = @"Lrs"; break;
-                    case kAudioChannelLabel_RearSurroundRight:  n = @"Rrs"; break;
-                    case kAudioChannelLabel_LeftSurroundDirect: n = @"Lss"; break;
-                    case kAudioChannelLabel_RightSurroundDirect:n = @"Rss"; break;
-                    case kAudioChannelLabel_CenterSurround:     n = @"Cs"; break;
-                    default: break;
-                }
-                [names addObject:n ?: [NSString stringWithFormat:@"%d", (int) names.count + 1]];
-            }
+            case kAudioChannelLabel_Left:                name = @"L";   order = 1; break;
+            case kAudioChannelLabel_Right:               name = @"R";   order = 2; break;
+            case kAudioChannelLabel_Center:              name = @"C";   order = 3; break;
+            case kAudioChannelLabel_LFEScreen:           name = @"Lfe"; order = 4; break;
+            // 5.1 has one surround pair (Ls Rs); 7.1 has side (Lss Rss) and rear (Lrs Rrs) surrounds.
+            case kAudioChannelLabel_LeftSurround:        name = hasRear ? @"Lss" : @"Ls"; order = hasRear ? 10 : 5; break;
+            case kAudioChannelLabel_RightSurround:       name = hasRear ? @"Rss" : @"Rs"; order = hasRear ? 11 : 6; break;
+            case kAudioChannelLabel_LeftCenter:          name = @"Lc";  order = 7; break;
+            case kAudioChannelLabel_RightCenter:         name = @"Rc";  order = 8; break;
+            case kAudioChannelLabel_CenterSurround:      name = @"Cs";  order = 9; break;
+            case kAudioChannelLabel_LeftSurroundDirect:  name = @"Lss"; order = 10; break;
+            case kAudioChannelLabel_RightSurroundDirect: name = @"Rss"; order = 11; break;
+            case kAudioChannelLabel_RearSurroundLeft:    name = @"Lrs"; order = 28; break;
+            case kAudioChannelLabel_RearSurroundRight:   name = @"Rrs"; order = 29; break;
+            default: break;
+        }
+        result.push_back ({ name, i, order });
+    }
+    // Without a speaker layout: the usual macOS order of stereo, 5.1 and 7.1.
+    if (labels.empty())
+    {
+        NSArray* names = count == 2 ? @[ @"L", @"R" ]
+                       : count == 6 ? @[ @"L", @"R", @"C", @"Lfe", @"Ls", @"Rs" ]
+                       : count == 8 ? @[ @"L", @"R", @"C", @"Lfe", @"Lss", @"Rss", @"Lrs", @"Rrs" ] : nil;
+        for (int i = 0; i < count; ++i)
+        {
+            result[(size_t) i].name = names != nil ? names[(NSUInteger) i] : nil;
+            result[(size_t) i].order = i;
         }
     }
-    while ((int) names.count < count)
-        [names addObject:[NSString stringWithFormat:@"%d", (int) names.count + 1]];
-    return names;
+    for (auto& c : result)
+        if (c.name == nil)
+            c.name = [NSString stringWithFormat:@"%d", c.device + 1];
+    std::stable_sort (result.begin(), result.end(), [] (const Channel& a, const Channel& b) { return a.order < b.order; });
+    return result;
 }
 
 @interface AudioTap : NSObject
 @property (nonatomic, readonly) int channels;
 @property (nonatomic, readonly, copy) NSString* deviceName;
-@property (nonatomic, readonly, copy) NSArray<NSString*>* names;
+- (const std::vector<Channel>&) layout; // the channels in Head Tracking Host's order
 @property (nonatomic, readonly, copy) NSString* problem;
 - (void) restart;
 - (void) stop;
@@ -161,7 +206,10 @@ static NSArray<NSString*>* channelNames (AudioObjectID device, int count)
     AudioObjectID tapID, aggregateID;
     AudioDeviceIOProcID procID;
     std::atomic<int> tapChannels;
+    std::vector<Channel> channelOrder;
 }
+
+- (const std::vector<Channel>&) layout { return channelOrder; }
 
 - (void) stop
 {
@@ -265,7 +313,7 @@ static NSArray<NSString*>* channelNames (AudioObjectID device, int count)
         return;
     }
     _channels = channels;
-    _names = channelNames (device, channels);
+    channelOrder = channelLayout (device, channels);
 }
 @end
 
@@ -281,63 +329,72 @@ static CGFloat bySize (CGFloat small, CGFloat medium, CGFloat large)
     return settings.size == 0 ? small : settings.size == 2 ? large : medium;
 }
 
+// Like Head Tracking Host's input levels: 4 px gaps, 10 px labels in a 14 px row; the size setting
+// scales the bars.
 static NSSize overlaySize (int channels)
 {
-    const CGFloat bar = bySize (12, 18, 26);
-    const CGFloat gap = settings.size == 0 ? 4 : 6;
-    const CGFloat height = bySize (56, 84, 120);
-    const CGFloat font = bySize (11, 13, 16);
+    const CGFloat big = settings.size == 2 ? 1.2 : 1.0;
+    const CGFloat bar = bySize (12, 18, 26), gap = 4, height = bySize (56, 80, 120);
     const int n = std::max (channels, 2);
-    const CGFloat width = std::max (16 + n * bar + (n - 1) * gap, settings.size == 0 ? 110.0 : 140.0);
-    return NSMakeSize (width, 16 + (font + 6) + height + (font + 4));
+    const CGFloat width = std::max (20 + n * bar + (n - 1) * gap, settings.size == 0 ? 120.0 : 150.0);
+    return NSMakeSize (width, 20 + 18 * big + height + 2 + 14 * big);
 }
+
+static NSColor* rgb (int r, int g, int b, CGFloat alpha = 1) { return [NSColor colorWithSRGBRed:r / 255.0 green:g / 255.0 blue:b / 255.0 alpha:alpha]; }
 
 @implementation OverlayView
 - (BOOL) isFlipped { return YES; }
 
 - (void) drawRect:(NSRect)dirty
 {
+    // The colours of Head Tracking Host.
+    NSColor* background = rgb (0x2a, 0x2a, 0x2a, 0.94);
+    NSColor* track = rgb (0x3a, 0x3a, 0x3c);
+    NSColor* accent = rgb (0x0a, 0x84, 0xff);
+    NSColor* secondary = rgb (0xa1, 0xa1, 0xa6);
+
     const NSRect bounds = self.bounds;
-    [[NSColor colorWithCalibratedRed:0.094 green:0.094 blue:0.106 alpha:0.88] setFill];
-    [[NSBezierPath bezierPathWithRoundedRect:bounds xRadius:8 yRadius:8] fill];
+    [background setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:bounds xRadius:10 yRadius:10] fill];
 
     AudioTap* tap = self.tap;
     const int channels = tap.channels;
-    const CGFloat bar = bySize (12, 18, 26);
-    const CGFloat gap = settings.size == 0 ? 4 : 6;
-    const CGFloat height = bySize (56, 84, 120);
-    const CGFloat fontSize = bySize (11, 13, 16);
-    NSFont* font = [NSFont systemFontOfSize:fontSize];
-    NSColor* dim = [NSColor colorWithCalibratedWhite:0.6 alpha:1];
-    NSColor* bright = [NSColor colorWithCalibratedWhite:0.93 alpha:1];
+    const CGFloat big = settings.size == 2 ? 1.2 : 1.0;
+    const CGFloat bar = bySize (12, 18, 26), gap = 4, height = bySize (56, 80, 120);
+    const CGFloat headerHeight = 18 * big, labelHeight = 14 * big;
 
+    // Header, like the group titles in Head Tracking Host: the device and its number of channels.
     NSMutableParagraphStyle* left = [[NSMutableParagraphStyle alloc] init];
     left.lineBreakMode = NSLineBreakByTruncatingTail;
-    NSString* header = channels > 0 ? [NSString stringWithFormat:@"%d ch  %@", channels, tap.deviceName]
+    NSString* header = channels > 0 ? [NSString stringWithFormat:@"%@  \u00b7  %d ch", tap.deviceName, channels]
                                      : (tap.problem.length > 0 ? tap.problem : @"No output device");
-    [header drawInRect:NSMakeRect (8, 8, bounds.size.width - 16, fontSize + 4)
-        withAttributes:@{ NSFontAttributeName: font, NSForegroundColorAttributeName: dim, NSParagraphStyleAttributeName: left }];
+    [header drawInRect:NSMakeRect (10, 10, bounds.size.width - 20, headerHeight)
+        withAttributes:@{ NSFontAttributeName: [NSFont boldSystemFontOfSize:11 * big], NSForegroundColorAttributeName: secondary,
+                          NSParagraphStyleAttributeName: left }];
 
-    const CGFloat total = channels * bar + std::max (0, channels - 1) * gap;
-    CGFloat x = (bounds.size.width - total) / 2;
-    const CGFloat top = 8 + fontSize + 6;
+    // Bars, -60 dB to 0 dB, in Head Tracking Host's order and with its channel names.
     NSMutableParagraphStyle* centre = [[NSMutableParagraphStyle alloc] init];
     centre.alignment = NSTextAlignmentCenter;
-    for (int ch = 0; ch < channels; ++ch, x += bar + gap)
+    NSDictionary* labelAttributes = @{ NSFontAttributeName: [NSFont systemFontOfSize:10 * big], NSForegroundColorAttributeName: secondary,
+                                       NSParagraphStyleAttributeName: centre };
+    const CGFloat total = channels * bar + std::max (0, channels - 1) * gap;
+    CGFloat x = (bounds.size.width - total) / 2;
+    const CGFloat top = 10 + headerHeight;
+    for (const auto& channel : [tap layout])
     {
-        [[NSColor colorWithCalibratedRed:0.227 green:0.227 blue:0.243 alpha:1] setFill];
-        NSRectFill (NSMakeRect (x, top, bar, height));
-        const float level = displayLevels[ch];
+        const NSRect barRect = NSMakeRect (x, top, bar, height);
+        [track setFill];
+        [[NSBezierPath bezierPathWithRoundedRect:barRect xRadius:2 yRadius:2] fill];
+        const float level = displayLevels[channel.device];
         if (level > 0.001f)
         {
-            const float amount = std::clamp ((20.0f * std::log10 (level) + 60.0f) / 60.0f, 0.0f, 1.0f);
-            [[NSColor colorWithCalibratedRed:0.039 green:0.518 blue:1.0 alpha:1] setFill];
-            NSRectFill (NSMakeRect (x, top + height * (1 - amount), bar, height * amount));
+            const float amount = std::clamp ((std::max (-60.0f, 20.0f * std::log10 (level)) + 60.0f) / 60.0f, 0.0f, 1.0f);
+            [accent setFill];
+            [[NSBezierPath bezierPathWithRoundedRect:NSMakeRect (x, top + height * (1 - amount), bar, height * amount)
+                                             xRadius:2 yRadius:2] fill];
         }
-        NSString* name = ch < (int) tap.names.count ? tap.names[(NSUInteger) ch] : @"";
-        [name drawInRect:NSMakeRect (x - gap, top + height + 2, bar + 2 * gap, fontSize + 4)
-          withAttributes:@{ NSFontAttributeName: font, NSForegroundColorAttributeName: level > 0.001f ? bright : dim,
-                            NSParagraphStyleAttributeName: centre }];
+        [channel.name drawInRect:NSMakeRect (x - gap, top + height + 2, bar + 2 * gap, labelHeight) withAttributes:labelAttributes];
+        x += bar + gap;
     }
 }
 @end
@@ -405,7 +462,7 @@ static OSStatus hotkeyHandler (EventHandlerCallRef, EventRef, void*);
 
     [NSTimer scheduledTimerWithTimeInterval:1.0 / 30 repeats:YES block:^(NSTimer*) {
         for (int ch = 0; ch < maxChannels; ++ch)
-            displayLevels[ch] = std::max (peaks[ch].exchange (0.0f), displayLevels[ch] * 0.85f);
+            displayLevels[ch] = std::max (peaks[ch].exchange (0.0f), displayLevels[ch] * 0.93f); // as in Head Tracking Host
         if (self->overlay.visible)
             self->overlayView.needsDisplay = YES;
     }];
