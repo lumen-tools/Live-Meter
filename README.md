@@ -41,10 +41,15 @@ to **record system audio**: allow it, otherwise the meter stays empty.
   one modifier such as Ctrl, Alt, Shift or Win/⌘, or a single F key). Esc cancels. If another
   program already uses the combination, Live Meter keeps the previous one and says so.
 - The overlay sits in the chosen corner of the screen with the active window. It looks like the
-  input levels of [Head Tracking Host](https://github.com/lumen-tools/Head-Tracking-Host): the
+  input levels of [Virtual Surround Host](https://github.com/lumen-tools/Virtual-Surround-Host): the
   same channel names and order (L, R, C, Lfe, Lss, Rss, Lrs, Rrs for 7.1; Ls, Rs for 5.1), blue
   bars from -60 dB to 0 dB and the same calm release. The header shows the device and its speaker
   setup (Stereo, 5.1, 7.1, 7.1.4 ...), or its number of channels if it has no usual setup.
+- **With Virtual Surround Host:** while [VSH](https://github.com/lumen-tools/Virtual-Surround-Host)
+  (3.0.6 or newer) runs and records the measured device (e.g. *Hi-Fi Cable Input* or
+  *BlackHole 16ch*), a line below the bars shows its channel routing: *VSH: Standard channel
+  routing*, *VSH: Side/Rear swapped* or *VSH: Custom channel routing*. The bars always show the
+  channels as they arrive, before VSH's routing. Without VSH the line is not shown.
 - **Mac:** if the device has a speaker setup in *Audio MIDI Setup* (*Configure Speakers*), only the
   channels with a speaker are shown – e.g. BlackHole 16ch set up as 7.1 shows 8 bars, not 16.
 

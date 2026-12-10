@@ -413,6 +413,50 @@ static CGFloat bySize (CGFloat small, CGFloat medium, CGFloat large)
     return settings.size == 0 ? small : settings.size == 2 ? large : medium;
 }
 
+//==============================================================================
+// Virtual Surround Host: while it runs, it writes its channel routing and the device it records to
+// "~/Library/Application Support/Virtual Surround Host/status.txt" every two seconds (and deletes
+// the file on exit). The overlay shows the routing in a line below the bars, but only while VSH
+// runs and records the device measured here: then the bars show the channels as they arrive,
+// before VSH's routing.
+static NSString* vshStatus = @""; // the line, empty = not shown
+
+static NSString* readVshStatus (NSString* measured)
+{
+    NSString* path = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Virtual Surround Host/status.txt"];
+    NSDate* written = [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil].fileModificationDate;
+    if (measured.length == 0 || written == nil || -written.timeIntervalSinceNow > 6)
+        return @""; // not refreshed: VSH is not running (any more)
+    NSString* text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+    NSString *routing = @"", *device = @"";
+    for (NSString* line in [(text ?: @"") componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet])
+    {
+        if ([line hasPrefix:@"routing="]) routing = [line substringFromIndex:8];
+        if ([line hasPrefix:@"device="])  device = [line substringFromIndex:7];
+    }
+    if ([device caseInsensitiveCompare:measured] != NSOrderedSame)
+        return @""; // VSH records another device
+    if ([routing isEqualToString:@"standard"]) return @"VSH: Standard channel routing";
+    if ([routing isEqualToString:@"swapped"])  return @"VSH: Side/Rear swapped";
+    if ([routing isEqualToString:@"custom"])   return @"VSH: Custom channel routing";
+    return @"";
+}
+
+static NSDictionary* labelAttributesFor (NSColor* colour)
+{
+    NSMutableParagraphStyle* centre = [[NSMutableParagraphStyle alloc] init];
+    centre.alignment = NSTextAlignmentCenter;
+    centre.lineBreakMode = NSLineBreakByTruncatingTail;
+    return @{ NSFontAttributeName: [NSFont systemFontOfSize:10 * (settings.size == 2 ? 1.2 : 1.0)],
+              NSForegroundColorAttributeName: colour, NSParagraphStyleAttributeName: centre };
+}
+
+// The height of the VSH line, 0 = not shown.
+static CGFloat statusHeight (int channels)
+{
+    return vshStatus.length == 0 || channels == 0 ? 0 : 14 * (settings.size == 2 ? 1.2 : 1.0) + 2;
+}
+
 // Like Head Tracking Host's input levels: 4 px gaps, 10 px labels in a 14 px row; the size setting
 // scales the bars.
 static NSSize overlaySize (int channels)
@@ -420,8 +464,11 @@ static NSSize overlaySize (int channels)
     const CGFloat big = settings.size == 2 ? 1.2 : 1.0;
     const CGFloat bar = bySize (12, 18, 26), gap = 4, height = bySize (56, 80, 120);
     const int n = std::max (channels, 2);
-    const CGFloat width = std::max (20 + n * bar + (n - 1) * gap, settings.size == 0 ? 120.0 : 150.0);
-    return NSMakeSize (width, 20 + 18 * big + height + 2 + 14 * big);
+    CGFloat width = std::max (20 + n * bar + (n - 1) * gap, settings.size == 0 ? 120.0 : 150.0);
+    const CGFloat status = statusHeight (channels);
+    if (status > 0)
+        width = std::max (width, 22 + std::ceil ([vshStatus sizeWithAttributes:labelAttributesFor (NSColor.whiteColor)].width));
+    return NSMakeSize (width, 20 + 18 * big + height + 2 + 14 * big + status);
 }
 
 static NSColor* rgb (int r, int g, int b, CGFloat alpha = 1) { return [NSColor colorWithSRGBRed:r / 255.0 green:g / 255.0 blue:b / 255.0 alpha:alpha]; }
@@ -487,6 +534,10 @@ static NSColor* rgb (int r, int g, int b, CGFloat alpha = 1) { return [NSColor c
         [channel.name drawInRect:NSMakeRect (x - gap, top + height + 2, bar + 2 * gap, labelHeight) withAttributes:labelAttributes];
         x += bar + gap;
     }
+    const CGFloat status = statusHeight (channels);
+    if (status > 0)
+        [vshStatus drawInRect:NSMakeRect (10, bounds.size.height - 10 - labelHeight, bounds.size.width - 20, labelHeight)
+               withAttributes:labelAttributesFor (secondary)];
 }
 @end
 
@@ -561,8 +612,13 @@ static OSStatus hotkeyHandler (EventHandlerCallRef, EventRef, void*);
             self->overlayView.needsDisplay = YES;
     }];
     [NSTimer scheduledTimerWithTimeInterval:1.0 repeats:YES block:^(NSTimer*) {
+        NSString* status = readVshStatus (self->tap.channels > 0 ? self->tap.deviceName : @"");
+        vshStatus = status;
         if (self->overlay.visible)
-            [self placeOverlay];
+        {
+            [self placeOverlay]; // the size follows the status line
+            self->overlayView.needsDisplay = YES;
+        }
         [self updateDeviceLabel];
     }];
 

@@ -433,8 +433,90 @@ const COLORREF background = RGB (0x2a, 0x2a, 0x2a), track = RGB (0x3a, 0x3a, 0x3
 
 struct OverlayLayout
 {
-    int padding, barWidth, gap, barHeight, labelHeight, headerHeight, labelFont, headerFont, width, height;
+    int padding, barWidth, gap, barHeight, labelHeight, headerHeight, labelFont, headerFont, statusHeight, width, height;
 };
+
+//==============================================================================
+// Virtual Surround Host: while it runs, it writes its channel routing and the device it records to
+// "%APPDATA%\Virtual Surround Host\status.txt" every two seconds (and deletes the file on exit).
+// The overlay shows the routing in a line below the bars, but only while VSH runs and records the
+// device measured here: then the bars show the channels as they arrive, before VSH's routing.
+std::wstring vshStatus; // the line, empty = not shown
+
+std::wstring readVshStatus (const std::wstring& measured)
+{
+    PWSTR appData = nullptr;
+    std::wstring path;
+    if (SUCCEEDED (SHGetKnownFolderPath (FOLDERID_RoamingAppData, 0, nullptr, &appData)))
+        path = std::wstring (appData) + L"\\Virtual Surround Host\\status.txt";
+    CoTaskMemFree (appData);
+    WIN32_FILE_ATTRIBUTE_DATA info {};
+    if (path.empty() || measured.empty() || ! GetFileAttributesExW (path.c_str(), GetFileExInfoStandard, &info))
+        return {};
+    FILETIME nowFt;
+    GetSystemTimeAsFileTime (&nowFt);
+    const auto ticks = [] (const FILETIME& f) { return ((uint64_t) f.dwHighDateTime << 32) | f.dwLowDateTime; };
+    const uint64_t written = ticks (info.ftLastWriteTime), now = ticks (nowFt);
+    if (now > written && now - written > 6ull * 10000000ull)
+        return {}; // not refreshed: VSH is not running (any more)
+
+    HANDLE h = CreateFileW (path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE)
+        return {};
+    char buffer[2048];
+    DWORD read = 0;
+    const bool ok = ReadFile (h, buffer, sizeof (buffer) - 1, &read, nullptr);
+    CloseHandle (h);
+    if (! ok)
+        return {};
+    std::string text (buffer, read), routing, device;
+    size_t start = 0;
+    while (start < text.size())
+    {
+        size_t end = text.find ('\n', start);
+        if (end == std::string::npos)
+            end = text.size();
+        std::string line = text.substr (start, end - start);
+        if (! line.empty() && line.back() == '\r')
+            line.pop_back();
+        if (line.rfind ("routing=", 0) == 0) routing = line.substr (8);
+        if (line.rfind ("device=", 0) == 0)  device = line.substr (7);
+        start = end + 1;
+    }
+    const int length = MultiByteToWideChar (CP_UTF8, 0, device.c_str(), (int) device.size(), nullptr, 0);
+    std::wstring wideDevice ((size_t) std::max (0, length), L'\0');
+    if (length > 0)
+        MultiByteToWideChar (CP_UTF8, 0, device.c_str(), (int) device.size(), wideDevice.data(), length);
+    if (CompareStringOrdinal (wideDevice.c_str(), -1, measured.c_str(), -1, TRUE) != CSTR_EQUAL)
+        return {}; // VSH records another device
+    if (routing == "standard") return L"VSH: Standard channel routing";
+    if (routing == "swapped")  return L"VSH: Side/Rear swapped";
+    if (routing == "custom")   return L"VSH: Custom channel routing";
+    return {};
+}
+
+// The width of a text in the overlay's label font.
+int labelTextWidth (const std::wstring& text, int fontPx)
+{
+    static std::wstring lastText;
+    static int lastFont = 0, lastWidth = 0;
+    if (text == lastText && fontPx == lastFont)
+        return lastWidth; // measured once, not at every repaint
+    HDC dc = GetDC (nullptr);
+    HFONT font = CreateFontW (-fontPx, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                              CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+    HGDIOBJ old = SelectObject (dc, font);
+    SIZE size {};
+    GetTextExtentPoint32W (dc, text.c_str(), (int) text.size(), &size);
+    SelectObject (dc, old);
+    DeleteObject (font);
+    ReleaseDC (nullptr, dc);
+    lastText = text;
+    lastFont = fontPx;
+    lastWidth = (int) size.cx;
+    return lastWidth;
+}
 
 // Like Head Tracking Host's input levels: 4 px gaps, 10 px labels in a 14 px row; the size setting
 // scales the bars.
@@ -453,9 +535,12 @@ OverlayLayout overlayLayout (int channels, float scale)
     l.labelHeight = px (14 * big);
     l.headerFont = px (11 * big);
     l.headerHeight = px (18 * big);
+    l.statusHeight = vshStatus.empty() || channels == 0 ? 0 : l.labelHeight + px (2);
     const int n = std::max (channels, 2);
     l.width = std::max (2 * l.padding + n * l.barWidth + (n - 1) * l.gap, px (settings.size == 0 ? 120.0f : 150.0f));
-    l.height = 2 * l.padding + l.headerHeight + l.barHeight + 2 + l.labelHeight;
+    if (l.statusHeight > 0)
+        l.width = std::max (l.width, 2 * l.padding + labelTextWidth (vshStatus, l.labelFont) + px (2));
+    l.height = 2 * l.padding + l.headerHeight + l.barHeight + 2 + l.labelHeight + l.statusHeight;
     return l;
 }
 
@@ -581,6 +666,11 @@ void paintOverlay (HWND hwnd)
         DrawTextW (dc, channel.name.c_str(), -1, &label, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
         x += l.barWidth + l.gap;
     }
+    if (l.statusHeight > 0)
+    {
+        RECT status { l.padding, h - l.padding - l.labelHeight, w - l.padding, h - l.padding };
+        DrawTextW (dc, vshStatus.c_str(), -1, &status, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    }
 
     BitBlt (target, 0, 0, w, h, dc, 0, 0, SRCCOPY);
     SelectObject (dc, oldFont);
@@ -614,9 +704,17 @@ LRESULT CALLBACK overlayProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                 if (IsWindowVisible (hwnd))
                     InvalidateRect (hwnd, nullptr, FALSE);
             }
-            else if (wParam == 2 && IsWindowVisible (hwnd))
+            else if (wParam == 2)
             {
-                placeOverlay();
+                auto status = readVshStatus (channelCount > 0 ? getDeviceName() : std::wstring());
+                const bool changed = status != vshStatus;
+                vshStatus = std::move (status);
+                if (IsWindowVisible (hwnd))
+                {
+                    placeOverlay(); // the size follows the status line
+                    if (changed)
+                        InvalidateRect (hwnd, nullptr, FALSE);
+                }
             }
             return 0;
         }
