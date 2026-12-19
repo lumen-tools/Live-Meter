@@ -13,15 +13,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build LiveMeter.exe (MinGW-w64)
+      - name: Build LiveMeter.exe and the setup (MinGW-w64, signed for UIAccess, NSIS)
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q g++-mingw-w64-x86-64
+          sudo apt-get install -y -q g++-mingw-w64-x86-64 nsis osslsigncode openssl
           ./build.sh
+          ./build-setup.sh
       - uses: actions/upload-artifact@v4
         with:
           name: LiveMeter-Windows
-          path: build/Live Meter.exe
+          path: |
+            build/Live Meter.exe
+            build/Live Meter Setup.exe
 
   macos:
     runs-on: macos-latest
@@ -52,7 +55,7 @@ jobs:
           REPO="${GITHUB_REPOSITORY}"
           NOTES_FILE="$(mktemp)"
           if [ -f RELEASE_NOTES.md ]; then cat RELEASE_NOTES.md >> "$NOTES_FILE"; echo >> "$NOTES_FILE"; fi
-          echo "Windows: download Live Meter.exe and run it. Mac (macOS 14.2 or newer): download Live Meter macOS.zip, unzip it and open Live Meter.app (see README)." >> "$NOTES_FILE"
+          echo "Windows: download Live Meter Setup.exe (shows above fullscreen games) or the portable Live Meter.exe. Mac (macOS 14.2 or newer): download Live Meter macOS.zip, unzip it and open Live Meter.app (see README)." >> "$NOTES_FILE"
           ls artifacts/*/* >/dev/null 2>&1 || { echo "Nothing was built."; exit 1; }
           # The release of this version, drafts included (drafts have no tag yet).
           RELEASE=$(gh api "repos/${REPO}/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\" or (.draft and .name == \"Live Meter $(cat VERSION)\")) | \"\(.id) \(.draft)\"" | head -n 1)

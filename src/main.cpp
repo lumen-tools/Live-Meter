@@ -129,7 +129,13 @@ void applyStartWithWindows()
         return;
     if (settings.startWithWindows)
     {
+       #ifdef LM_UIACCESS
+        // Windows starts autostart entries directly, which a uiAccess program refuses: start Live Meter.exe instead.
+        auto exe = exePath();
+        const std::wstring command = L"\"" + exe.substr (0, exe.find_last_of (L"\\/") + 1) + L"Live Meter.exe\"";
+       #else
         const std::wstring command = L"\"" + exePath() + L"\"";
+       #endif
         RegSetValueExW (key, L"Live Meter", 0, REG_SZ, reinterpret_cast<const BYTE*> (command.c_str()),
                         (DWORD) ((command.size() + 1) * sizeof (wchar_t)));
     }
@@ -1028,6 +1034,25 @@ void registerClass (const wchar_t* name, WNDPROC proc, HBRUSH brush)
 
 int WINAPI wWinMain (HINSTANCE hInstance, HINSTANCE, PWSTR, int)
 {
+   #ifndef LM_UIACCESS
+    // Installed with the Windows setup, LiveMeterUIAccess.exe sits next to this program: the same meter with
+    // UIAccess, the band above all normal windows (as the on-screen keyboard), so the overlay shows above fullscreen
+    // games too. Windows grants it only to a signed program in Program Files started through the shell, so it is
+    // started from here. If Windows refuses, this program shows the meter itself (as the portable version).
+    {
+        auto exe = exePath();
+        const std::wstring top = exe.substr (0, exe.find_last_of (L"\\/") + 1) + L"LiveMeterUIAccess.exe";
+        if (GetFileAttributesW (top.c_str()) != INVALID_FILE_ATTRIBUTES)
+        {
+            SHELLEXECUTEINFOW sei { sizeof (sei) };
+            sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+            sei.lpFile = top.c_str();
+            sei.nShow = SW_SHOWNORMAL;
+            if (ShellExecuteExW (&sei))
+                return 0;
+        }
+    }
+   #endif
     // One running copy: a second start opens the settings of the first one.
     HANDLE mutex = CreateMutexW (nullptr, TRUE, L"LiveMeter.SingleInstance");
     if (GetLastError() == ERROR_ALREADY_EXISTS)

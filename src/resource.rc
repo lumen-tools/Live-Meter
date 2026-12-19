@@ -2,7 +2,12 @@
 #include "resource.h"
 
 IDI_APP ICON "../assets/app.ico"
+// LM_UIACCESS: LiveMeterUIAccess.exe of the Windows setup (see main.cpp).
+#ifdef LM_UIACCESS
+1 RT_MANIFEST "app_uiaccess.manifest"
+#else
 1 RT_MANIFEST "app.manifest"
+#endif
 
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION     LM_VERSION_NUMBERS

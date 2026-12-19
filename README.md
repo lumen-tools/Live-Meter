@@ -20,10 +20,11 @@ From **[Releases](../../releases)**:
 
 | System | File |
 |---|---|
-| Windows 10/11 | `Live Meter.exe` |
+| Windows 10/11 | `Live Meter Setup.exe` (above fullscreen games) or the portable `Live Meter.exe` |
 | macOS 14.2 or newer | `Live Meter macOS.zip` |
 
-Both are portable, no installation needed.
+**Windows setup:** installs Live Meter in Program Files with UIAccess (see *Known limitations*), adds a
+Start menu entry and an uninstall entry. Settings are stored in `%APPDATA%\Live Meter`.
 
 **Windows:** put `Live Meter.exe` in its own folder (its settings file `Live Meter.ini` is stored next
 to it) and start it. SmartScreen warns once because the program is not commercially signed:
@@ -55,14 +56,21 @@ to **record system audio**: allow it, otherwise the meter stays empty.
 
 ## Known limitations
 
-- Games in **true exclusive fullscreen** (Windows) cover the overlay. Borderless or windowed
-  fullscreen works, and so do most fullscreen games on Windows 10/11.
+- **Fullscreen games (Windows):** installed with the setup, the overlay uses Windows' **UIAccess**
+  layer (as the on-screen keyboard) and shows above fullscreen games too. Windows grants it only to a
+  signed program in Program Files started through the shell: each build signs with its own
+  certificate and deletes its private key right after; the setup trusts that certificate and the
+  uninstall removes it. `Live Meter.exe` starts `LiveMeterUIAccess.exe`, or shows the meter itself
+  if Windows refuses. The **portable** `Live Meter.exe` has no UIAccess: games in true exclusive
+  fullscreen cover it, borderless and most fullscreen games on Windows 10/11 work.
 - **Mac:** needs macOS 14.2 (Sonoma) or newer, because only then can apps record what is played to
   an output device.
 
 ## Build
 
-- **Windows** (cross-compiled on Linux with MinGW-w64): `./build.sh`, result `build/Live Meter.exe`.
+- **Windows** (cross-compiled on Linux with MinGW-w64): `./build.sh`, result `build/Live Meter.exe`
+  (and `LiveMeterUIAccess.exe`); then `./build-setup.sh` (openssl, osslsigncode, nsis) for
+  `build/Live Meter Setup.exe`.
 - **Mac** (Xcode command line tools): `./build-mac.sh`, result `build/Live Meter.app` and
   `build/Live Meter macOS.zip`.
 
