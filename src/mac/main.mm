@@ -428,17 +428,18 @@ static NSString* readVshStatus (NSString* measured)
     if (measured.length == 0 || written == nil || -written.timeIntervalSinceNow > 6)
         return @""; // not refreshed: VSH is not running (any more)
     NSString* text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
-    NSString *routing = @"", *device = @"";
+    NSString *routing = @"", *device = @"", *who = @"VSH";
     for (NSString* line in [(text ?: @"") componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet])
     {
         if ([line hasPrefix:@"routing="]) routing = [line substringFromIndex:8];
         if ([line hasPrefix:@"device="])  device = [line substringFromIndex:7];
+        if ([line hasPrefix:@"name="] && line.length > 5) who = [line substringFromIndex:5]; // another program (Sidebar)
     }
     if ([device caseInsensitiveCompare:measured] != NSOrderedSame)
         return @""; // VSH records another device
-    if ([routing isEqualToString:@"standard"]) return @"VSH: Standard channel routing";
-    if ([routing isEqualToString:@"swapped"])  return @"VSH: Side/Rear swapped";
-    if ([routing isEqualToString:@"custom"])   return @"VSH: Custom channel routing";
+    if ([routing isEqualToString:@"standard"]) return [who stringByAppendingString:@": Standard channel routing"];
+    if ([routing isEqualToString:@"swapped"])  return [who stringByAppendingString:@": Side/Rear swapped"];
+    if ([routing isEqualToString:@"custom"])   return [who stringByAppendingString:@": Custom channel routing"];
     return @"";
 }
 

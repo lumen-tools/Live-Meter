@@ -50,6 +50,8 @@ to **record system audio**: allow it, otherwise the meter stays empty.
   *BlackHole 16ch*), a line below the bars shows its channel routing: *VSH: Standard channel
   routing*, *VSH: Side/Rear swapped* or *VSH: Custom channel routing*. The bars always show the
   channels as they arrive, before VSH's routing. Without VSH the line is not shown.
+  [Sidebar](https://github.com/lumen-tools/Sidebar)'s surround tells Live Meter the same way; the
+  line then starts with *Sidebar:* instead of *VSH:*.
 - **Mac:** if the device has a speaker setup in *Audio MIDI Setup* (*Configure Speakers*), only the
   channels with a speaker are shown – e.g. BlackHole 16ch set up as 7.1 shows 8 bars, not 16.
 

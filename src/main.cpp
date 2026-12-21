@@ -470,7 +470,7 @@ std::wstring readVshStatus (const std::wstring& measured)
     CloseHandle (h);
     if (! ok)
         return {};
-    std::string text (buffer, read), routing, device;
+    std::string text (buffer, read), routing, device, name;
     size_t start = 0;
     while (start < text.size())
     {
@@ -482,6 +482,7 @@ std::wstring readVshStatus (const std::wstring& measured)
             line.pop_back();
         if (line.rfind ("routing=", 0) == 0) routing = line.substr (8);
         if (line.rfind ("device=", 0) == 0)  device = line.substr (7);
+        if (line.rfind ("name=", 0) == 0)    name = line.substr (5); // another program writing the file (Sidebar)
         start = end + 1;
     }
     const int length = MultiByteToWideChar (CP_UTF8, 0, device.c_str(), (int) device.size(), nullptr, 0);
@@ -490,9 +491,20 @@ std::wstring readVshStatus (const std::wstring& measured)
         MultiByteToWideChar (CP_UTF8, 0, device.c_str(), (int) device.size(), wideDevice.data(), length);
     if (CompareStringOrdinal (wideDevice.c_str(), -1, measured.c_str(), -1, TRUE) != CSTR_EQUAL)
         return {}; // VSH records another device
-    if (routing == "standard") return L"VSH: Standard channel routing";
-    if (routing == "swapped")  return L"VSH: Side/Rear swapped";
-    if (routing == "custom")   return L"VSH: Custom channel routing";
+    // The program that writes the file: VSH unless it names itself (Sidebar does).
+    std::wstring who = L"VSH";
+    if (! name.empty())
+    {
+        const int n = MultiByteToWideChar (CP_UTF8, 0, name.c_str(), (int) name.size(), nullptr, 0);
+        if (n > 0)
+        {
+            who.assign ((size_t) n, L'\0');
+            MultiByteToWideChar (CP_UTF8, 0, name.c_str(), (int) name.size(), who.data(), n);
+        }
+    }
+    if (routing == "standard") return who + L": Standard channel routing";
+    if (routing == "swapped")  return who + L": Side/Rear swapped";
+    if (routing == "custom")   return who + L": Custom channel routing";
     return {};
 }
 
