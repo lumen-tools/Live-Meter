@@ -600,8 +600,11 @@ HWND sidebarPanel()
 void placeOverlay()
 {
     HWND panel = sidebarPanel();
-    // Only below a topmost panel: below a normal window the overlay would lose its own topmost place.
-    if (panel != nullptr && (GetWindowLongW (panel, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0)
+    // Only below a topmost panel that is out on a screen: below a normal window the overlay would lose its own topmost
+    // place, and the closed panel waits off every screen (still topmost) - then the overlay goes to the very front as
+    // usual, above Lossless Scaling's picture.
+    if (panel != nullptr && ((GetWindowLongW (panel, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0 || ! IsWindowVisible (panel)
+                             || MonitorFromWindow (panel, MONITOR_DEFAULTTONULL) == nullptr))
         panel = nullptr;
     HWND above = panel != nullptr ? panel : HWND_TOPMOST;
     HWND fg = GetForegroundWindow();
