@@ -1,3 +1,3 @@
-## What's new in 1.1.7
+## What's new in 1.1.8
 
-- **UIAccess really works now (Windows setup):** the signing certificate of 1.1.6 was made as a certificate authority, which Windows does not accept as the signer of a program, so it refused UIAccess and Live Meter ran without it (covered by Lossless Scaling's picture). The certificate is now an ordinary code signing certificate: installed with **Live Meter Setup.exe**, the overlay stays above Lossless Scaling.
+- **Never in front of Sidebar's panel:** with UIAccess, Live Meter pushed itself in front of [Sidebar](https://github.com/lumen-tools/Sidebar)'s panel every second. While Sidebar runs, the overlay now stays just below its panel and above everything else.

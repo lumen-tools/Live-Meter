@@ -568,9 +568,42 @@ float windowScale (HWND hwnd)
     return dpi > 0 ? dpi / 96.0f : 1.0f;
 }
 
-// Puts the overlay into the chosen corner of the screen the active window is on, above everything.
+// Sidebar's panel (lumen-tools/Sidebar), if it runs: the overlay stays just below it, so the panel is never covered.
+// Both use the UIAccess band; without this the overlay pushed itself in front of the panel every second.
+HWND sidebarPanel()
+{
+    HWND found = nullptr;
+    for (HWND h = FindWindowExW (nullptr, nullptr, nullptr, L"Sidebar"); h != nullptr && found == nullptr;
+         h = FindWindowExW (nullptr, h, nullptr, L"Sidebar"))
+    {
+        DWORD pid = 0;
+        GetWindowThreadProcessId (h, &pid);
+        HANDLE process = OpenProcess (PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        if (process == nullptr)
+            continue;
+        wchar_t path[MAX_PATH] {};
+        DWORD size = MAX_PATH;
+        if (QueryFullProcessImageNameW (process, 0, path, &size))
+        {
+            const std::wstring exe (path, size);
+            const auto name = exe.substr (exe.find_last_of (L"\\/") + 1);
+            if (CompareStringOrdinal (name.c_str(), -1, L"Sidebar.exe", -1, TRUE) == CSTR_EQUAL)
+                found = h;
+        }
+        CloseHandle (process);
+    }
+    return found;
+}
+
+// Puts the overlay into the chosen corner of the screen the active window is on, above everything
+// (except Sidebar's panel).
 void placeOverlay()
 {
+    HWND panel = sidebarPanel();
+    // Only below a topmost panel: below a normal window the overlay would lose its own topmost place.
+    if (panel != nullptr && (GetWindowLongW (panel, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0)
+        panel = nullptr;
+    HWND above = panel != nullptr ? panel : HWND_TOPMOST;
     HWND fg = GetForegroundWindow();
     HMONITOR monitor = MonitorFromWindow (fg != nullptr ? fg : overlayWindow, MONITOR_DEFAULTTOPRIMARY);
     MONITORINFO mi {};
@@ -591,14 +624,14 @@ void placeOverlay()
     GetWindowRect (overlayWindow, &current);
     if (current.left != x || current.top != y || current.right - current.left != l.width || current.bottom - current.top != l.height)
     {
-        SetWindowPos (overlayWindow, HWND_TOPMOST, x, y, l.width, l.height, SWP_NOACTIVATE);
+        SetWindowPos (overlayWindow, above, x, y, l.width, l.height, SWP_NOACTIVATE);
         HRGN region = CreateRoundRectRgn (0, 0, l.width + 1, l.height + 1, (int) (10 * scale), (int) (10 * scale));
         SetWindowRgn (overlayWindow, region, TRUE);
     }
     else
     {
         // Fullscreen games are often topmost too: stay above them.
-        SetWindowPos (overlayWindow, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        SetWindowPos (overlayWindow, above, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
 }
 
