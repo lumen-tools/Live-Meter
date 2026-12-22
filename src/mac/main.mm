@@ -420,6 +420,7 @@ static CGFloat bySize (CGFloat small, CGFloat medium, CGFloat large)
 // runs and records the device measured here: then the bars show the channels as they arrive,
 // before VSH's routing.
 static NSString* vshStatus = @""; // the line, empty = not shown
+static NSString* vshOutput = @""; // below the header: where that program plays to, empty = not shown
 
 static NSString* readStatusFile (NSString* folder, NSString* writer, NSString* measured)
 {
@@ -428,15 +429,17 @@ static NSString* readStatusFile (NSString* folder, NSString* writer, NSString* m
     if (measured.length == 0 || written == nil || -written.timeIntervalSinceNow > 6)
         return @""; // not refreshed: VSH is not running (any more)
     NSString* text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
-    NSString *routing = @"", *device = @"", *who = writer;
+    NSString *routing = @"", *device = @"", *who = writer, *output = @"";
     for (NSString* line in [(text ?: @"") componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet])
     {
         if ([line hasPrefix:@"routing="]) routing = [line substringFromIndex:8];
         if ([line hasPrefix:@"device="])  device = [line substringFromIndex:7];
+        if ([line hasPrefix:@"output="] && line.length > 7) output = [@"\u2192 " stringByAppendingString:[line substringFromIndex:7]];
         if ([line hasPrefix:@"name="] && line.length > 5) who = [line substringFromIndex:5]; // another program (Sidebar)
     }
     if ([device caseInsensitiveCompare:measured] != NSOrderedSame)
         return @""; // VSH records another device
+    vshOutput = output;
     if ([routing isEqualToString:@"standard"]) return [who stringByAppendingString:@": Standard channel routing"];
     if ([routing isEqualToString:@"swapped"])  return [who stringByAppendingString:@": Side/Rear swapped"];
     if ([routing isEqualToString:@"custom"])   return [who stringByAppendingString:@": Custom channel routing"];
@@ -446,6 +449,7 @@ static NSString* readStatusFile (NSString* folder, NSString* writer, NSString* m
 // Sidebar writes VSH's file too; Skylight Horizon 360 writes one in its own folder.
 static NSString* readVshStatus (NSString* measured)
 {
+    vshOutput = @"";
     NSString* status = readStatusFile (@"Virtual Surround Host", @"VSH", measured);
     return status.length > 0 ? status : readStatusFile (@"Skylight Horizon 360", @"Skylight Horizon 360", measured);
 }
@@ -465,6 +469,11 @@ static CGFloat statusHeight (int channels)
     return vshStatus.length == 0 || channels == 0 ? 0 : 14 * (settings.size == 2 ? 1.2 : 1.0) + 2;
 }
 
+static CGFloat outputHeight (int channels)
+{
+    return vshOutput.length == 0 || channels == 0 ? 0 : 14 * (settings.size == 2 ? 1.2 : 1.0) + 4;
+}
+
 // Like Head Tracking Host's input levels: 4 px gaps, 10 px labels in a 14 px row; the size setting
 // scales the bars.
 static NSSize overlaySize (int channels)
@@ -476,7 +485,7 @@ static NSSize overlaySize (int channels)
     const CGFloat status = statusHeight (channels);
     if (status > 0)
         width = std::max (width, 22 + std::ceil ([vshStatus sizeWithAttributes:labelAttributesFor (NSColor.whiteColor)].width));
-    return NSMakeSize (width, 20 + 18 * big + height + 2 + 14 * big + status);
+    return NSMakeSize (width, 20 + 18 * big + outputHeight (channels) + height + 2 + 14 * big + status);
 }
 
 static NSColor* rgb (int r, int g, int b, CGFloat alpha = 1) { return [NSColor colorWithSRGBRed:r / 255.0 green:g / 255.0 blue:b / 255.0 alpha:alpha]; }
@@ -518,6 +527,13 @@ static NSColor* rgb (int r, int g, int b, CGFloat alpha = 1) { return [NSColor c
     if (setup.length > 0)
         [setup drawInRect:NSMakeRect (10 + nameWidth, 10, setupWidth, headerHeight) withAttributes:headerAttributes];
 
+    // Below it, where VSH or Skylight Horizon plays the sound to.
+    const CGFloat outputRow = outputHeight (channels);
+    if (outputRow > 0)
+        [vshOutput drawInRect:NSMakeRect (10, 10 + headerHeight - 3, headerWidth, labelHeight)
+               withAttributes:@{ NSFontAttributeName: [NSFont systemFontOfSize:10 * big], NSForegroundColorAttributeName: secondary,
+                                 NSParagraphStyleAttributeName: left }];
+
     // Bars, -60 dB to 0 dB, in Head Tracking Host's order and with its channel names.
     NSMutableParagraphStyle* centre = [[NSMutableParagraphStyle alloc] init];
     centre.alignment = NSTextAlignmentCenter;
@@ -525,7 +541,7 @@ static NSColor* rgb (int r, int g, int b, CGFloat alpha = 1) { return [NSColor c
                                        NSParagraphStyleAttributeName: centre };
     const CGFloat total = channels * bar + std::max (0, channels - 1) * gap;
     CGFloat x = (bounds.size.width - total) / 2;
-    const CGFloat top = 10 + headerHeight;
+    const CGFloat top = 10 + headerHeight + outputRow;
     for (const auto& channel : [tap layout])
     {
         const NSRect barRect = NSMakeRect (x, top, bar, height);

@@ -53,7 +53,8 @@ to **record system audio**: allow it, otherwise the meter stays empty.
   channels as they arrive, before VSH's routing. Without VSH the line is not shown.
   [Sidebar](https://github.com/lumen-tools/Sidebar)'s surround tells Live Meter the same way; the
   line then starts with *Sidebar:* instead of *VSH:*. The same goes for *Skylight Horizon 360*
-  (0.3.0 or newer).
+  (0.3.0 or newer). Newer versions of all three also tell where they play to: it is shown below the
+  device's name (*→ Headphones*).
 - **Mac:** if the device has a speaker setup in *Audio MIDI Setup* (*Configure Speakers*), only the
   channels with a speaker are shown – e.g. BlackHole 16ch set up as 7.1 shows 8 bars, not 16.
 

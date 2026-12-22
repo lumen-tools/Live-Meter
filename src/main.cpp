@@ -439,7 +439,7 @@ const COLORREF background = RGB (0x2a, 0x2a, 0x2a), track = RGB (0x3a, 0x3a, 0x3
 
 struct OverlayLayout
 {
-    int padding, barWidth, gap, barHeight, labelHeight, headerHeight, labelFont, headerFont, statusHeight, width, height;
+    int padding, barWidth, gap, barHeight, labelHeight, headerHeight, labelFont, headerFont, outputHeight, statusHeight, width, height;
 };
 
 //==============================================================================
@@ -449,8 +449,9 @@ struct OverlayLayout
 // device measured here: then the bars show the channels as they arrive, before VSH's routing.
 // Sidebar writes the same file; Skylight Horizon 360 writes one in its own folder.
 std::wstring vshStatus; // the line, empty = not shown
+std::wstring vshOutput; // below the header: where that program plays to, empty = not shown
 
-std::wstring readStatusFile (const wchar_t* folder, const std::wstring& writer, const std::wstring& measured)
+std::wstring readStatusFile (const wchar_t* folder, const std::wstring& writer, const std::wstring& measured, std::wstring& output)
 {
     PWSTR appData = nullptr;
     std::wstring path;
@@ -477,7 +478,7 @@ std::wstring readStatusFile (const wchar_t* folder, const std::wstring& writer, 
     CloseHandle (h);
     if (! ok)
         return {};
-    std::string text (buffer, read), routing, device, name;
+    std::string text (buffer, read), routing, device, name, plays;
     size_t start = 0;
     while (start < text.size())
     {
@@ -490,6 +491,7 @@ std::wstring readStatusFile (const wchar_t* folder, const std::wstring& writer, 
         if (line.rfind ("routing=", 0) == 0) routing = line.substr (8);
         if (line.rfind ("device=", 0) == 0)  device = line.substr (7);
         if (line.rfind ("name=", 0) == 0)    name = line.substr (5); // another program writing the file (Sidebar)
+        if (line.rfind ("output=", 0) == 0)  plays = line.substr (7);
         start = end + 1;
     }
     const int length = MultiByteToWideChar (CP_UTF8, 0, device.c_str(), (int) device.size(), nullptr, 0);
@@ -509,16 +511,24 @@ std::wstring readStatusFile (const wchar_t* folder, const std::wstring& writer, 
             MultiByteToWideChar (CP_UTF8, 0, name.c_str(), (int) name.size(), who.data(), n);
         }
     }
+    output.clear();
+    if (const int n = plays.empty() ? 0 : MultiByteToWideChar (CP_UTF8, 0, plays.c_str(), (int) plays.size(), nullptr, 0); n > 0)
+    {
+        output.assign ((size_t) n, L'\0');
+        MultiByteToWideChar (CP_UTF8, 0, plays.c_str(), (int) plays.size(), output.data(), n);
+        output = L"\u2192 " + output;
+    }
     if (routing == "standard") return who + L": Standard channel routing";
     if (routing == "swapped")  return who + L": Side/Rear swapped";
     if (routing == "custom")   return who + L": Custom channel routing";
     return {};
 }
 
-std::wstring readVshStatus (const std::wstring& measured)
+std::wstring readVshStatus (const std::wstring& measured, std::wstring& output)
 {
-    const auto status = readStatusFile (L"Virtual Surround Host", L"VSH", measured);
-    return ! status.empty() ? status : readStatusFile (L"Skylight Horizon 360", L"Skylight Horizon 360", measured);
+    output.clear();
+    const auto status = readStatusFile (L"Virtual Surround Host", L"VSH", measured, output);
+    return ! status.empty() ? status : readStatusFile (L"Skylight Horizon 360", L"Skylight Horizon 360", measured, output);
 }
 
 // The width of a text in the overlay's label font.
@@ -560,12 +570,13 @@ OverlayLayout overlayLayout (int channels, float scale)
     l.labelHeight = px (14 * big);
     l.headerFont = px (11 * big);
     l.headerHeight = px (18 * big);
+    l.outputHeight = vshOutput.empty() || channels == 0 ? 0 : l.labelHeight + px (4);
     l.statusHeight = vshStatus.empty() || channels == 0 ? 0 : l.labelHeight + px (2);
     const int n = std::max (channels, 2);
     l.width = std::max (2 * l.padding + n * l.barWidth + (n - 1) * l.gap, px (settings.size == 0 ? 120.0f : 150.0f));
     if (l.statusHeight > 0)
         l.width = std::max (l.width, 2 * l.padding + labelTextWidth (vshStatus, l.labelFont) + px (2));
-    l.height = 2 * l.padding + l.headerHeight + l.barHeight + 2 + l.labelHeight + l.statusHeight;
+    l.height = 2 * l.padding + l.headerHeight + l.outputHeight + l.barHeight + 2 + l.labelHeight + l.statusHeight;
     return l;
 }
 
@@ -706,9 +717,15 @@ void paintOverlay (HWND hwnd)
     HFONT labelFont = CreateFontW (-l.labelFont, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                                    CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
     SelectObject (dc, labelFont);
+    // Below it, where VSH, Sidebar or Skylight Horizon plays the sound to.
+    if (l.outputHeight > 0)
+    {
+        RECT output { l.padding, l.padding + l.headerHeight - (int) std::lround (3 * scale), w - l.padding, l.padding + l.headerHeight + l.labelHeight };
+        DrawTextW (dc, vshOutput.c_str(), -1, &output, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    }
     const int barsWidth = channels * l.barWidth + std::max (0, channels - 1) * l.gap;
     int x = (w - barsWidth) / 2;
-    const int top = l.padding + l.headerHeight;
+    const int top = l.padding + l.headerHeight + l.outputHeight;
     for (const auto& channel : layout)
     {
         RECT bar { x, top, x + l.barWidth, top + l.barHeight };
@@ -767,8 +784,10 @@ LRESULT CALLBACK overlayProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             }
             else if (wParam == 2)
             {
-                auto status = readVshStatus (channelCount > 0 ? getDeviceName() : std::wstring());
-                const bool changed = status != vshStatus;
+                std::wstring output;
+                auto status = readVshStatus (channelCount > 0 ? getDeviceName() : std::wstring(), output);
+                const bool changed = status != vshStatus || output != vshOutput;
+                vshOutput = std::move (output);
                 vshStatus = std::move (status);
                 if (IsWindowVisible (hwnd))
                 {
