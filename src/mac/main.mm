@@ -421,14 +421,14 @@ static CGFloat bySize (CGFloat small, CGFloat medium, CGFloat large)
 // before VSH's routing.
 static NSString* vshStatus = @""; // the line, empty = not shown
 
-static NSString* readVshStatus (NSString* measured)
+static NSString* readStatusFile (NSString* folder, NSString* writer, NSString* measured)
 {
-    NSString* path = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Virtual Surround Host/status.txt"];
+    NSString* path = [NSHomeDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"Library/Application Support/%@/status.txt", folder]];
     NSDate* written = [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil].fileModificationDate;
     if (measured.length == 0 || written == nil || -written.timeIntervalSinceNow > 6)
         return @""; // not refreshed: VSH is not running (any more)
     NSString* text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
-    NSString *routing = @"", *device = @"", *who = @"VSH";
+    NSString *routing = @"", *device = @"", *who = writer;
     for (NSString* line in [(text ?: @"") componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet])
     {
         if ([line hasPrefix:@"routing="]) routing = [line substringFromIndex:8];
@@ -441,6 +441,13 @@ static NSString* readVshStatus (NSString* measured)
     if ([routing isEqualToString:@"swapped"])  return [who stringByAppendingString:@": Side/Rear swapped"];
     if ([routing isEqualToString:@"custom"])   return [who stringByAppendingString:@": Custom channel routing"];
     return @"";
+}
+
+// Sidebar writes VSH's file too; Skylight Horizon 360 writes one in its own folder.
+static NSString* readVshStatus (NSString* measured)
+{
+    NSString* status = readStatusFile (@"Virtual Surround Host", @"VSH", measured);
+    return status.length > 0 ? status : readStatusFile (@"Skylight Horizon 360", @"Skylight Horizon 360", measured);
 }
 
 static NSDictionary* labelAttributesFor (NSColor* colour)

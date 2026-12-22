@@ -447,14 +447,15 @@ struct OverlayLayout
 // "%APPDATA%\Virtual Surround Host\status.txt" every two seconds (and deletes the file on exit).
 // The overlay shows the routing in a line below the bars, but only while VSH runs and records the
 // device measured here: then the bars show the channels as they arrive, before VSH's routing.
+// Sidebar writes the same file; Skylight Horizon 360 writes one in its own folder.
 std::wstring vshStatus; // the line, empty = not shown
 
-std::wstring readVshStatus (const std::wstring& measured)
+std::wstring readStatusFile (const wchar_t* folder, const std::wstring& writer, const std::wstring& measured)
 {
     PWSTR appData = nullptr;
     std::wstring path;
     if (SUCCEEDED (SHGetKnownFolderPath (FOLDERID_RoamingAppData, 0, nullptr, &appData)))
-        path = std::wstring (appData) + L"\\Virtual Surround Host\\status.txt";
+        path = std::wstring (appData) + L"\\" + folder + L"\\status.txt";
     CoTaskMemFree (appData);
     WIN32_FILE_ATTRIBUTE_DATA info {};
     if (path.empty() || measured.empty() || ! GetFileAttributesExW (path.c_str(), GetFileExInfoStandard, &info))
@@ -498,7 +499,7 @@ std::wstring readVshStatus (const std::wstring& measured)
     if (CompareStringOrdinal (wideDevice.c_str(), -1, measured.c_str(), -1, TRUE) != CSTR_EQUAL)
         return {}; // VSH records another device
     // The program that writes the file: VSH unless it names itself (Sidebar does).
-    std::wstring who = L"VSH";
+    std::wstring who = writer;
     if (! name.empty())
     {
         const int n = MultiByteToWideChar (CP_UTF8, 0, name.c_str(), (int) name.size(), nullptr, 0);
@@ -512,6 +513,12 @@ std::wstring readVshStatus (const std::wstring& measured)
     if (routing == "swapped")  return who + L": Side/Rear swapped";
     if (routing == "custom")   return who + L": Custom channel routing";
     return {};
+}
+
+std::wstring readVshStatus (const std::wstring& measured)
+{
+    const auto status = readStatusFile (L"Virtual Surround Host", L"VSH", measured);
+    return ! status.empty() ? status : readStatusFile (L"Skylight Horizon 360", L"Skylight Horizon 360", measured);
 }
 
 // The width of a text in the overlay's label font.
