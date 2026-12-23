@@ -20,25 +20,41 @@ any program, whether a game plays directly to your headphones or through a virtu
   <sub>The overlay (size: Medium) with a 7.1 test signal.</sub>
 </p>
 
-## Download
+## Install
 
-From **[Releases](../../releases)**:
+From **[Releases](../../releases/latest)**:
 
-| System | File |
-|---|---|
-| Windows 10/11 | `Live Meter Setup.exe` (above fullscreen games) or the portable `Live Meter.exe` |
-| macOS 14.2 or newer | `Live Meter macOS.zip` |
+| System | File | Type |
+|---|---|---|
+| Windows 10/11 | `Live.Meter.Setup.exe` | **installer** (recommended: the overlay also shows above most fullscreen games) |
+| Windows 10/11 | `Live.Meter.exe` | portable, own folder |
+| macOS 14.2 or newer | `Live.Meter.macOS.zip` | app for *Applications*, no installer |
 
-**Windows setup:** installs Live Meter in Program Files with UIAccess (see *Known limitations*), adds a
-Start menu entry and an uninstall entry. Settings are stored in `%APPDATA%\Live Meter`.
+There is no Linux version.
 
-**Windows:** put `Live Meter.exe` in its own folder (its settings file `Live Meter.ini` is stored next
-to it) and start it. SmartScreen warns once because the program is not commercially signed:
-*More info*, then *Run anyway*.
+### Windows, with the installer
 
-**Mac:** unzip and move *Live Meter.app* to *Applications*. On the first start, open it once, then
-go to *System Settings, Privacy & Security* and click *Open Anyway*. macOS then asks for permission
-to **record system audio**: allow it, otherwise the meter stays empty.
+1. Run `Live.Meter.Setup.exe`. Windows asks for administrator rights, because Live Meter goes into Program Files (with UIAccess, see *Known limitations*).
+2. SmartScreen warns once because the program is not commercially signed: *More info → Run anyway*.
+3. Start *Live Meter* from the Start menu.
+
+**Update:** run the new setup. Your settings (`%APPDATA%\Live Meter`) are kept.
+**Uninstall:** Windows *Settings → Apps → Live Meter*. The settings folder stays; delete it by hand if you want.
+
+### Windows, portable
+
+1. **Create a folder for it**, e.g. `C:\Tools\Live Meter`, and move `Live.Meter.exe` into it: it creates its settings file `Live Meter.ini` next to itself.
+2. Start it (SmartScreen: *More info → Run anyway*).
+
+**Update:** quit Live Meter and replace the EXE. **Uninstall:** turn off *Start with Windows*, quit and delete the folder.
+
+### Mac
+
+1. Unzip and move *Live Meter.app* to *Applications*. It needs no folder of its own: macOS keeps its settings in your user folder.
+2. Open it once, then go to *System Settings → Privacy & Security* and click *Open Anyway*.
+3. macOS asks for permission to **record system audio**: allow it, otherwise the meter stays empty.
+
+**Update:** quit Live Meter and replace the app. **Uninstall:** turn off the start at login, quit and move the app to the Trash.
 
 ## Using it
 
