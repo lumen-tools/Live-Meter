@@ -58,23 +58,21 @@ to **record system audio**: allow it, otherwise the meter stays empty.
 - **Mac:** if the device has a speaker setup in *Audio MIDI Setup* (*Configure Speakers*), only the
   channels with a speaker are shown – e.g. BlackHole 16ch set up as 7.1 shows 8 bars, not 16.
 
-## Show in RTSS (Windows)
+## In RTSS (Windows)
 
-Live Meter can put the meter into the overlay of
-[RivaTuner Statistics Server](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/) (RTSS):
-
-- **With the "+ Live Meter" versions of the
-  [MangoHud RTSS Overlays](https://github.com/lumen-tools/MangoHud-RTSS-Overlays)** the meter appears by itself. Leave
-  Live Meter running and hide its own overlay (right-click the tray icon, untick *Show overlay*).
-- **With any other RTSS layout:** switch on *Show in RTSS with every layout* in the settings and leave *Show overlay* on.
+The "+ Live Meter" versions of the [MangoHud RTSS Overlays](https://github.com/lumen-tools/MangoHud-RTSS-Overlays) show the
+meter as part of the overlay of
+[RivaTuner Statistics Server](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/) (RTSS). It
+appears by itself, there is nothing to switch on: leave Live Meter running and hide its own overlay (right-click the tray
+icon, untick *Show overlay*). With any other RTSS layout, Live Meter shows its own window as usual.
 
 Good to know:
 
 - RTSS has to run with its overlay switched on (*Show On-Screen Display*), and Live Meter has to run too: RTSS itself
   cannot measure sound.
 - In a game with RTSS's overlay the meter is drawn there instead of in Live Meter's window. Everywhere else the window
-  shows as usual, unless it is hidden. *Position* and *Size* work for both. The shortcut hides the meter in RTSS too,
-  except with a "+ Live Meter" layout: there, load the layout without it.
+  shows as usual, unless it is hidden. *Position* and *Size* work for both. The shortcut only hides the window: for
+  no meter in RTSS, load the layout without it.
 - It always has eight channels: with stereo only L and R move. The lines with the output and the channel routing
   (*VSH: Side/Rear swapped*, *Skylight: ...*, *Sidebar: ...*) are the same, a little shorter.
 - The colours and rounded corners look best with RTSS 7.3.7 or newer and a layout with locked settings, as the MangoHud

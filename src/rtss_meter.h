@@ -2,8 +2,8 @@
 // Copyright (c) 2026 lumen-tools and contributors
 // SPDX-License-Identifier: MIT
 //
-// "Show in RTSS": the meter inside the overlay of RivaTuner Statistics Server (RTSS), next to whatever layout is
-// loaded there, e.g. lumen-tools/MangoHud-RTSS-Overlays. RTSS lets several programs put something into its overlay,
+// The meter inside the overlay of RivaTuner Statistics Server (RTSS), next to the "+ Live Meter" layouts of
+// lumen-tools/MangoHud-RTSS-Overlays. RTSS lets several programs put something into its overlay,
 // each into a slot of its own in a piece of shared memory (RTSSSharedMemory.h in RTSS's SDK), and draws it inside the
 // game. Nothing is injected by Live Meter itself. The same drawing as in lumen-tools/Sidebar (RtssMeter.cs).
 #pragma once
@@ -336,7 +336,7 @@ private:
 };
 
 // The "+ Live Meter" layouts of MangoHud-RTSS-Overlays carry an empty layer at 3,7 with the size 7x3 (made by their
-// tools/make_live_meter.py): while such a layout is loaded, the meter is wanted in RTSS without a setting here.
+// tools/make_live_meter.py): the meter shows in RTSS only while such a layout is loaded.
 inline bool wantsMeter()
 {
     static bool wanted = false;
