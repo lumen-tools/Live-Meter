@@ -27,7 +27,7 @@ jobs:
             build/Live Meter Setup.exe
 
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel # macos-latest (Apple Silicon) often waits long for a free Mac; the app is universal either way
     steps:
       - uses: actions/checkout@v4
       - name: Build Live Meter.app (Apple Silicon + Intel)
