@@ -2,8 +2,8 @@
 // Copyright (c) 2026 lumen-tools and contributors
 // SPDX-License-Identifier: MIT
 //
-// The meter inside the overlay of RivaTuner Statistics Server (RTSS), next to the "+ Live Meter" layouts of
-// lumen-tools/MangoHud-RTSS-Overlays. RTSS lets several programs put something into its overlay,
+// "Show in RTSS": the meter inside the overlay of RivaTuner Statistics Server (RTSS), next to whatever layout is
+// loaded there, e.g. lumen-tools/MangoHud-RTSS-Overlays. RTSS lets several programs put something into its overlay,
 // each into a slot of its own in a piece of shared memory (RTSSSharedMemory.h in RTSS's SDK), and draws it inside the
 // game. Nothing is injected by Live Meter itself. The same drawing as in lumen-tools/Sidebar (RtssMeter.cs).
 #pragma once
@@ -334,35 +334,6 @@ public:
 private:
     HANDLE mapping = nullptr;
 };
-
-// The "+ Live Meter" layouts of MangoHud-RTSS-Overlays carry an empty layer at 3,7 with the size 7x3 (made by their
-// tools/make_live_meter.py): the meter shows in RTSS only while such a layout is loaded.
-inline bool wantsMeter()
-{
-    static bool wanted = false;
-    static ULONGLONG asked = 0;
-    const ULONGLONG now = GetTickCount64();
-    if (asked != 0 && now - asked < 1000)
-        return wanted;
-    asked = now;
-    wanted = false;
-    Memory memory;
-    const BYTE* editor = memory.data != nullptr ? memory.slot ("RTSSOverlayEditor", false) : nullptr;
-    if (editor == nullptr)
-        return wanted;
-    const DWORD size = number (memory.data, 20);
-    for (const auto& part : { std::pair<DWORD, DWORD> { slotText, slotTextSize }, { slotText2, slotText2Size } })
-    {
-        if (part.first + part.second > size)
-            continue;
-        const char* text = (const char*) editor + part.first;
-        const std::string content (text, strnlen (text, part.second));
-        for (size_t at = content.find ("<P=3,7><L"); at != std::string::npos && ! wanted; at = content.find ("<P=3,7><L", at + 1))
-            if (const size_t end = content.find ('>', at + 7); end != std::string::npos)
-                wanted = content.compare (end + 1, 7, "<E=7,3>") == 0;
-    }
-    return wanted;
-}
 
 enum class Result { notThere, drawn, retry };
 

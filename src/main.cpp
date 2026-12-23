@@ -46,6 +46,7 @@ struct Settings
     int corner = 1;          // 0 top left, 1 top right, 2 bottom left, 3 bottom right
     int size = 1;            // 0 small, 1 medium, 2 large
     bool startWithWindows = false;
+    bool showInRtss = false; // inside RTSS's overlay in games, whatever layout is loaded there
 };
 
 Settings settings;
@@ -109,6 +110,7 @@ void loadSettings()
     settings.corner           = std::clamp (readInt (L"Position", 1), 0, 3);
     settings.size             = std::clamp (readInt (L"Size", 1), 0, 2);
     settings.startWithWindows = readInt (L"StartWithWindows", 0) != 0;
+    settings.showInRtss       = readInt (L"ShowInRtss", 0) != 0;
 }
 
 void saveSettings()
@@ -119,6 +121,7 @@ void saveSettings()
     writeInt (L"Position", settings.corner);
     writeInt (L"Size", settings.size);
     writeInt (L"StartWithWindows", settings.startWithWindows ? 1 : 0);
+    writeInt (L"ShowInRtss", settings.showInRtss ? 1 : 0);
 }
 
 // Start with Windows: an entry in the user's autostart list (no administrator rights needed).
@@ -763,8 +766,8 @@ void paintOverlay (HWND hwnd)
 }
 
 //==============================================================================
-// With a "+ Live Meter" layout loaded in RTSS, while the active game has RTSS's overlay, the meter is
-// drawn there (rtss_meter.h) instead of in the overlay window, always with eight channels. Everywhere else the window shows as usual.
+// Show in RTSS: while the active game has RTSS's overlay, the meter is drawn there (rtss_meter.h) instead of in the
+// overlay window, always with eight channels. Everywhere else the window shows as usual.
 bool shownInRtss = false;
 
 // The bar of RTSS's meter a channel belongs to, by its name; -1: none (height channels, unnamed ones).
@@ -823,8 +826,8 @@ bool drawInRtss()
 // Overlay window or RTSS: called with every update of the levels, and when a setting changes.
 void updateOverlayPlace()
 {
-    // A "+ Live Meter" layout asks for the meter itself: also with the window hidden, as it is meant to be then.
-    const bool inRtss = rtss::wantsMeter() && drawInRtss();
+    // Also with the window hidden: then the meter is only in RTSS.
+    const bool inRtss = settings.showInRtss && drawInRtss();
     if (shownInRtss && ! inRtss)
         rtss::clear();
     shownInRtss = inRtss;
@@ -973,7 +976,7 @@ LRESULT CALLBACK mainProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 // Settings window
 enum ControlId
 {
-    idShowOverlay = 100, idHotkey, idPosition, idSize, idStartWithWindows, idExit, idClose, idDevice, idHotkeyNote
+    idShowOverlay = 100, idHotkey, idPosition, idSize, idStartWithWindows, idExit, idClose, idDevice, idHotkeyNote, idShowInRtss
 };
 bool capturingHotkey = false;
 
@@ -985,6 +988,7 @@ void updateSettingsWindow()
         return;
     Button_SetCheck (control (idShowOverlay), settings.showOverlay ? BST_CHECKED : BST_UNCHECKED);
     Button_SetCheck (control (idStartWithWindows), settings.startWithWindows ? BST_CHECKED : BST_UNCHECKED);
+    Button_SetCheck (control (idShowInRtss), settings.showInRtss ? BST_CHECKED : BST_UNCHECKED);
     ComboBox_SetCurSel (control (idPosition), settings.corner);
     ComboBox_SetCurSel (control (idSize), settings.size);
     SetWindowTextW (control (idHotkey), capturingHotkey ? L"Press the keys... (Esc: cancel)"
@@ -1062,6 +1066,12 @@ LRESULT CALLBACK settingsProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam
                 saveSettings();
                 applyStartWithWindows();
             }
+            else if (id == idShowInRtss && code == BN_CLICKED)
+            {
+                settings.showInRtss = Button_GetCheck (control (idShowInRtss)) == BST_CHECKED;
+                saveSettings();
+                updateOverlayPlace();
+            }
             else if (id == idHotkey && code == BN_CLICKED)
             {
                 capturingHotkey = true;
@@ -1112,7 +1122,7 @@ void createSettingsWindow()
 {
     const float scale = GetDpiForSystem() / 96.0f;
     auto px = [scale] (int v) { return (int) std::lround (v * scale); };
-    const int width = px (420), height = px (330);
+    const int width = px (420), height = px (374);
     RECT r { 0, 0, width, height };
     const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
     AdjustWindowRectEx (&r, style, FALSE, 0);
@@ -1147,13 +1157,15 @@ void createSettingsWindow()
     for (auto* item : { L"Small", L"Medium", L"Large" })
         ComboBox_AddString (size, item);
 
-    add (L"BUTTON", L"Start with Windows (in the tray)", BS_AUTOCHECKBOX | WS_TABSTOP, left, 180, 300, 22, idStartWithWindows);
-    add (L"STATIC", L"", SS_ENDELLIPSIS, left, 214, 388, 22, idDevice);
+    add (L"BUTTON", L"Show in RTSS", BS_AUTOCHECKBOX | WS_TABSTOP, left, 178, 388, 22, idShowInRtss);
+    add (L"STATIC", L"In games, next to any RTSS overlay.", 0, left + 18, 200, 370, 20, 0);
+    add (L"BUTTON", L"Start with Windows (in the tray)", BS_AUTOCHECKBOX | WS_TABSTOP, left, 224, 300, 22, idStartWithWindows);
+    add (L"STATIC", L"", SS_ENDELLIPSIS, left, 258, 388, 22, idDevice);
     add (L"STATIC", L"The overlay shows every channel played to the default playback device. "
-                    L"It never takes the focus, so games keep running.", 0, left, 238, 388, 40, 0);
+                    L"It never takes the focus, so games keep running.", 0, left, 282, 388, 40, 0);
 
-    add (L"BUTTON", L"Exit", BS_PUSHBUTTON | WS_TABSTOP, left, 288, 90, 28, idExit);
-    add (L"BUTTON", L"Close", BS_DEFPUSHBUTTON | WS_TABSTOP, 314, 288, 90, 28, idClose);
+    add (L"BUTTON", L"Exit", BS_PUSHBUTTON | WS_TABSTOP, left, 332, 90, 28, idExit);
+    add (L"BUTTON", L"Close", BS_DEFPUSHBUTTON | WS_TABSTOP, 314, 332, 90, 28, idClose);
 
     SetTimer (settingsWindow, 1, 500, nullptr);
     updateSettingsWindow();
