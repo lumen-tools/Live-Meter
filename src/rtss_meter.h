@@ -335,6 +335,8 @@ private:
     HANDLE mapping = nullptr;
 };
 
+inline void clear();
+
 enum class Result { notThere, drawn, retry };
 
 // Draws the meter in the program with this process id. notThere: RTSS does not draw in it (or does not run).
@@ -347,7 +349,12 @@ inline Result draw (Meter meter, DWORD pid, int windowWidth, int windowHeight)
     if (entry == nullptr)
         return Result::notThere;
     if (const BYTE* other = memory.slot (sidebarOwner, false); other != nullptr && other[slotText] != 0)
-        return Result::drawn; // Sidebar's meter is there already: not a second one
+    {
+        // Sidebar's meter is there: not a second one, and the one drawn before Sidebar's came goes.
+        if (const BYTE* own = memory.slot (owner, false); own != nullptr && own[slotText] != 0)
+            clear();
+        return Result::drawn;
+    }
 
     int width = windowWidth, height = windowHeight;
     if (number (memory.data, 4) >= 0x00020014 && number (memory.data, 8) > appResolutionY + 4
