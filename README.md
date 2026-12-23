@@ -58,6 +58,23 @@ to **record system audio**: allow it, otherwise the meter stays empty.
 - **Mac:** if the device has a speaker setup in *Audio MIDI Setup* (*Configure Speakers*), only the
   channels with a speaker are shown – e.g. BlackHole 16ch set up as 7.1 shows 8 bars, not 16.
 
+## Show in RTSS (Windows)
+
+With **Show in RTSS** switched on in the settings, Live Meter puts the meter into the overlay of
+[RivaTuner Statistics Server](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/)
+(RTSS), next to whatever layout is loaded there, for example
+[MangoHud RTSS Overlays](https://github.com/lumen-tools/MangoHud-RTSS-Overlays):
+
+- RTSS has to run with its overlay switched on (*Show On-Screen Display*), and Live Meter has to run too: RTSS itself
+  cannot measure sound.
+- In a game with RTSS's overlay the meter is drawn there instead of in Live Meter's window. Everywhere else the window
+  shows as usual. The shortcut, *Position* and *Size* work for both.
+- It always has eight channels: with stereo only L and R move. The lines with the output and the channel routing
+  (*VSH: Side/Rear swapped*, *Skylight: ...*, *Sidebar: ...*) are the same, a little shorter.
+- The colours and rounded corners look best with RTSS 7.3.7 or newer and a layout with locked settings, as the MangoHud
+  RTSS Overlays are. RTSS draws only plain letters, so *Kopfhörer* becomes *Kopfhoerer*.
+- While [Sidebar](https://github.com/lumen-tools/Sidebar) shows its own live meter in RTSS, Live Meter adds no second one.
+
 ## Known limitations
 
 - **Lossless Scaling and fullscreen games (Windows):** installed with the setup, the overlay uses
