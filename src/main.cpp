@@ -46,7 +46,7 @@ struct Settings
     int corner = 1;          // 0 top left, 1 top right, 2 bottom left, 3 bottom right
     int size = 1;            // 0 small, 1 medium, 2 large
     bool startWithWindows = false;
-    bool showInRtss = false; // inside RTSS's overlay while RTSS is in the active game
+    bool showInRtss = false; // inside RTSS's overlay in games, whatever layout is loaded there
 };
 
 Settings settings;
@@ -826,7 +826,8 @@ bool drawInRtss()
 // Overlay window or RTSS: called with every update of the levels, and when a setting changes.
 void updateOverlayPlace()
 {
-    const bool inRtss = settings.showOverlay && settings.showInRtss && drawInRtss();
+    // A "+ Live Meter" layout asks for the meter itself: also with the window hidden, as it is meant to be then.
+    const bool inRtss = (rtss::wantsMeter() || (settings.showOverlay && settings.showInRtss)) && drawInRtss();
     if (shownInRtss && ! inRtss)
         rtss::clear();
     shownInRtss = inRtss;
@@ -857,8 +858,7 @@ LRESULT CALLBACK overlayProc (HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             {
                 for (int ch = 0; ch < maxChannels; ++ch)
                     displayLevels[ch] = std::max (peaks[ch].exchange (0.0f), displayLevels[ch] * 0.93f); // as in Head Tracking Host: slow, calm release
-                if (settings.showInRtss)
-                    updateOverlayPlace();
+                updateOverlayPlace();
                 if (IsWindowVisible (hwnd))
                     InvalidateRect (hwnd, nullptr, FALSE);
             }
@@ -1157,8 +1157,8 @@ void createSettingsWindow()
     for (auto* item : { L"Small", L"Medium", L"Large" })
         ComboBox_AddString (size, item);
 
-    add (L"BUTTON", L"Show in RTSS (RivaTuner Statistics Server)", BS_AUTOCHECKBOX | WS_TABSTOP, left, 178, 388, 22, idShowInRtss);
-    add (L"STATIC", L"In games with RTSS's overlay: part of it, instead of a window.", 0, left + 18, 200, 370, 20, 0);
+    add (L"BUTTON", L"Show in RTSS with every layout", BS_AUTOCHECKBOX | WS_TABSTOP, left, 178, 388, 22, idShowInRtss);
+    add (L"STATIC", L"Always on for the \"+ Live Meter\" MangoHud RTSS Overlays.", 0, left + 18, 200, 370, 20, 0);
     add (L"BUTTON", L"Start with Windows (in the tray)", BS_AUTOCHECKBOX | WS_TABSTOP, left, 224, 300, 22, idStartWithWindows);
     add (L"STATIC", L"", SS_ENDELLIPSIS, left, 258, 388, 22, idDevice);
     add (L"STATIC", L"The overlay shows every channel played to the default playback device. "

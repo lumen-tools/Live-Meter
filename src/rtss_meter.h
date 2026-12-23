@@ -119,7 +119,7 @@ inline std::string hypertext (const Meter& m, const Font& font, int screenWidth,
     const int top = m.corner < 2 ? std::max (margin + px (40), underBar) : fullHeight - margin - height;
 
     std::string text = font.tag;
-    int layer = 26; // MangoHud-RTSS-Overlays uses 0 to 25
+    int layer = 28; // MangoHud-RTSS-Overlays uses 0 to 26
     auto area = [&] (int x, int y, int w, int h, int radius, const char* colour)
     {
         append (text, "<P=%d,%d><L%d><C=%s><B=0,0", x, y, layer++, colour);
@@ -334,6 +334,35 @@ public:
 private:
     HANDLE mapping = nullptr;
 };
+
+// The "+ Live Meter" layouts of MangoHud-RTSS-Overlays carry an empty layer at 3,7 with the size 7x3 (made by their
+// tools/make_live_meter.py): while such a layout is loaded, the meter is wanted in RTSS without a setting here.
+inline bool wantsMeter()
+{
+    static bool wanted = false;
+    static ULONGLONG asked = 0;
+    const ULONGLONG now = GetTickCount64();
+    if (asked != 0 && now - asked < 1000)
+        return wanted;
+    asked = now;
+    wanted = false;
+    Memory memory;
+    const BYTE* editor = memory.data != nullptr ? memory.slot ("RTSSOverlayEditor", false) : nullptr;
+    if (editor == nullptr)
+        return wanted;
+    const DWORD size = number (memory.data, 20);
+    for (const auto& part : { std::pair<DWORD, DWORD> { slotText, slotTextSize }, { slotText2, slotText2Size } })
+    {
+        if (part.first + part.second > size)
+            continue;
+        const char* text = (const char*) editor + part.first;
+        const std::string content (text, strnlen (text, part.second));
+        for (size_t at = content.find ("<P=3,7><L"); at != std::string::npos && ! wanted; at = content.find ("<P=3,7><L", at + 1))
+            if (const size_t end = content.find ('>', at + 7); end != std::string::npos)
+                wanted = content.compare (end + 1, 7, "<E=7,3>") == 0;
+    }
+    return wanted;
+}
 
 enum class Result { notThere, drawn, retry };
 
