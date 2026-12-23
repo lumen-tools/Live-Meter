@@ -26,11 +26,30 @@ From **[Releases](../../releases/latest)**:
 
 | System | File | Type |
 |---|---|---|
-| Windows 10/11 | `Live.Meter.Setup.exe` | **installer** (recommended: the overlay also shows above most fullscreen games) |
+| Windows 10/11 | `Live.Meter.Setup.exe` | **installer, recommended for games** (see below) |
 | Windows 10/11 | `Live.Meter.exe` | portable, own folder |
 | macOS 14.2 or newer | `Live.Meter.macOS.zip` | app for *Applications*, no installer |
 
 There is no Linux version.
+
+### Windows: installer or portable?
+
+**For games, use the installer.** Only the installed version may use the Windows layer above fullscreen programs (UIAccess, the layer of the on-screen keyboard). Windows does not allow that for a portable program.
+
+| Is the overlay visible? | Installer | Portable |
+|---|---|---|
+| Desktop, windowed and borderless games | yes | yes |
+| Most fullscreen games on Windows 10/11 | yes | yes |
+| Any game while **Lossless Scaling** scales it | yes | not reliably: Lossless Scaling's picture can cover it |
+| Games in true exclusive fullscreen | not reliably: some can still cover it | no, the game covers it |
+| Games that draw past Windows' compositor, e.g. **Red Dead Redemption 2** in fullscreen | no | no |
+
+If the overlay stays hidden even with the installer, set the game to borderless, or use [Show in RTSS](#show-in-rtss-windows): RTSS draws the meter inside the game.
+
+| | Advantages | Disadvantages |
+|---|---|---|
+| **Installer** | above Lossless Scaling and more fullscreen games; Start menu entry; removed in Windows *Settings → Apps* | needs administrator rights once; adds the certificate of this build to Windows' trusted certificates (uninstalling removes it) |
+| **Portable** | no administrator rights, no certificate; settings are in the same folder, so it can be moved or copied to another PC | can be hidden in the cases above; no Start menu entry; needs a folder of its own; you delete it by hand |
 
 ### Windows, with the installer
 
