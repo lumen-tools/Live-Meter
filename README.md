@@ -14,6 +14,12 @@ any program, whether a game plays directly to your headphones or through a virtu
 - **Follows the default output device** when you switch it.
 - Position (corner) and size (small, medium, large) of the overlay, start with Windows / at login.
 
+<p align="center">
+  <img src="docs/images/screenshot.png" width="460" alt="Live Meter overlay with the levels of eight channels">
+  <br>
+  <sub>The overlay (size: Medium) with a 7.1 test signal.</sub>
+</p>
+
 ## Download
 
 From **[Releases](../../releases)**:
