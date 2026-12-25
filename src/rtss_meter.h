@@ -119,7 +119,7 @@ inline std::string hypertext (const Meter& m, const Font& font, int screenWidth,
     const int top = m.corner < 2 ? std::max (margin + px (40), underBar) : fullHeight - margin - height;
 
     std::string text = font.tag;
-    int layer = 28; // MangoHud-RTSS-Overlays uses 0 to 26
+    int layer = 64; // RTSS shares its layers (0 to 255) between all programs: the ones below belong to the overlay's layout
     auto area = [&] (int x, int y, int w, int h, int radius, const char* colour)
     {
         append (text, "<P=%d,%d><L%d><C=%s><B=0,0", x, y, layer++, colour);
