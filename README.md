@@ -12,6 +12,8 @@ any program, whether a game plays directly to your headphones or through a virtu
   Windows, ⌥⌘L, Command+Option+L, on the Mac).
 - **Lives in the tray** (Windows) or **the menu bar** (Mac). Click the icon for the settings.
 - **Follows the default output device** when you switch it.
+- On Windows the overlay has the same share of every screen, whatever Windows' scaling is set to; on small, dense screens
+  (handhelds) it is larger, so it can be read.
 - Position (corner) and size (small, medium, large) of the overlay, start with Windows / at login.
 
 <p align="center">

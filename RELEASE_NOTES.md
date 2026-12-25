@@ -1,4 +1,3 @@
-## What's new in 1.3.1
+## What's new in 1.3.2
 
-- **Show in RTSS (Windows)** is now one simple switch in the settings: the meter appears in games next to any RTSS overlay.
-- It also works while Live Meter's own overlay is hidden: right-click the tray icon, untick *Show overlay*, and the meter is only in RTSS.
+- **The meter's size (Windows) follows the screen, no longer Windows' scaling.** It has the same share of the picture at 1080p, 1440p and 4K, and on handhelds it is as large as its text needs to be read. The same goes for *Show in RTSS*. *Size* (small, medium, large) works as before.

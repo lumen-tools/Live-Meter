@@ -585,11 +585,30 @@ OverlayLayout overlayLayout (int channels, float scale)
     return l;
 }
 
-float windowScale (HWND hwnd)
+// How large the meter is drawn on a screen: 1 at 1080p, and the same share of every larger screen. Windows' scaling does
+// not count (everyone sets it as they like). A small, dense screen (handhelds: 210 to 320 pixels per inch) gets as much
+// as its text needs to be read.
+float screenScale (HMONITOR monitor)
 {
-    const UINT dpi = GetDpiForWindow (hwnd);
-    return dpi > 0 ? dpi / 96.0f : 1.0f;
+    MONITORINFO mi {};
+    mi.cbSize = sizeof (mi);
+    if (! GetMonitorInfoW (monitor, &mi))
+        return 1.0f;
+    const float shorter = (float) std::min (mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top);
+    using DpiForMonitor = HRESULT (WINAPI*) (HMONITOR, int, UINT*, UINT*);
+    static const auto dpiForMonitor = (DpiForMonitor) (void*) GetProcAddress (LoadLibraryW (L"shcore.dll"), "GetDpiForMonitor");
+    UINT x = 0, y = 0;
+    float readable = 0.0f;
+    if (dpiForMonitor != nullptr && SUCCEEDED (dpiForMonitor (monitor, 2 /* MDT_RAW_DPI: the screen's own */, &x, &y)))
+    {
+        const float density = std::sqrt ((float) x * (float) y);
+        if (density > 60.0f && density < 500.0f) // some televisions and projectors report nonsense
+            readable = std::min (density / 180.0f, 2.0f);
+    }
+    return std::clamp (std::max (shorter / 1080.0f, readable), 1.0f, 4.0f);
 }
+
+float overlayScale = 1.0f; // of the screen the overlay is on
 
 // Sidebar's panel (lumen-tools/Sidebar), if it runs: the overlay stays just below it, so the panel is never covered.
 // Both use the UIAccess band; without this the overlay pushed itself in front of the panel every second.
@@ -635,7 +654,7 @@ void placeOverlay()
     MONITORINFO mi {};
     mi.cbSize = sizeof (mi);
     GetMonitorInfoW (monitor, &mi);
-    const float scale = windowScale (overlayWindow);
+    const float scale = overlayScale = screenScale (monitor);
     const auto l = overlayLayout (channelCount, scale);
     const int margin = (int) std::lround (16 * scale);
     // The work area: the screen without the taskbar (wherever it is).
@@ -683,7 +702,7 @@ void paintOverlay (HWND hwnd)
     HBITMAP bitmap = CreateCompatibleBitmap (target, w, h);
     HGDIOBJ oldBitmap = SelectObject (dc, bitmap);
 
-    const float scale = windowScale (hwnd);
+    const float scale = overlayScale;
     const int channels = channelCount;
     const auto l = overlayLayout (channels, scale);
     const int radius = std::max (1, (int) std::lround (2 * scale));
@@ -817,9 +836,7 @@ bool drawInRtss()
         if (bar >= 0 && level > 0.001f)
             meter.bars[bar] = (int) std::lround (std::clamp ((20.0f * std::log10 (level) + 60.0f) / 60.0f, 0.0f, 1.0f) * 100.0f);
     }
-    // Windows' scaling on the game's screen.
-    const UINT dpi = GetDpiForWindow (game);
-    meter.scale = dpi > 0 ? dpi / 96.0f : 1.0f;
+    meter.scale = screenScale (MonitorFromWindow (game, MONITOR_DEFAULTTONEAREST));
     return rtss::draw (meter, pid, client.right, client.bottom) != rtss::Result::notThere;
 }
 

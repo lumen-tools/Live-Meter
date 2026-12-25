@@ -33,7 +33,7 @@ struct Meter
     std::string device, setup, output, status; // the lines; output and status may be empty
     int bars[8] {};                            // 0 to 100
     int corner = 1, size = 1;                  // as in Live Meter's settings
-    float scale = 1.0f;                        // Windows' scaling
+    float scale = 1.0f;                        // the size on the game's screen (screenScale)
 };
 
 // The font RTSS's overlay is drawn with. Everything in it shares one font, so the meter's text sizes are shares of it.
