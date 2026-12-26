@@ -1,3 +1,7 @@
+## What's new in 1.3.4
+
+- **Fixed (Windows): with WinGlass, the meter showed a pattern of the shader,** also on a black background. WinGlass no longer takes the meter into its picture. While WinGlass is on, the meter is not in screenshots and recordings. With *Show in RTSS* the meter is part of the game's picture and goes through the shader as before.
+
 ## What's new in 1.3.3
 
 - **Show in RTSS (Windows): the meter no longer jumps next to MangoHud RTSS Overlays 1.6.0.** Those overlays have more parts since they show a plug while charging, and the meter used the same places in RTSS. It has places of its own now.

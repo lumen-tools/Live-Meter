@@ -840,9 +840,48 @@ bool drawInRtss()
     return rtss::draw (meter, pid, client.right, client.bottom) != rtss::Result::notThere;
 }
 
+// While WinGlass shades the part of the screen the meter is on, the meter stays out of screen capture. Otherwise WinGlass
+// takes it too, and its shaded copy shines through the meter's see-through background. Only then, so screenshots and
+// recordings still show it. WinGlass's window is topmost while it works.
+BOOL CALLBACK findShader (HWND hwnd, LPARAM found)
+{
+    RECT r, meter, both;
+    if (! IsWindowVisible (hwnd) || (GetWindowLongW (hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0
+        || ! GetWindowRect (hwnd, &r) || ! GetWindowRect (overlayWindow, &meter) || ! IntersectRect (&both, &r, &meter))
+        return TRUE;
+    DWORD pid = 0;
+    GetWindowThreadProcessId (hwnd, &pid);
+    HANDLE process = OpenProcess (PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (process == nullptr)
+        return TRUE;
+    wchar_t path[MAX_PATH] {};
+    DWORD size = MAX_PATH;
+    const bool known = QueryFullProcessImageNameW (process, 0, path, &size) != FALSE;
+    CloseHandle (process);
+    const std::wstring exe (path, known ? size : 0);
+    if (CompareStringOrdinal (exe.substr (exe.find_last_of (L"\\/") + 1).c_str(), -1, L"WinGlass.exe", -1, TRUE) != CSTR_EQUAL)
+        return TRUE;
+    *reinterpret_cast<bool*> (found) = true;
+    return FALSE;
+}
+
+void stayOutOfShader()
+{
+    static ULONGLONG checked = 0;
+    static bool out = false;
+    if (GetTickCount64() - checked < 100)
+        return;
+    checked = GetTickCount64();
+    bool shader = false;
+    EnumWindows (findShader, (LPARAM) &shader);
+    if (shader != out && SetWindowDisplayAffinity (overlayWindow, shader ? 0x11 /* WDA_EXCLUDEFROMCAPTURE */ : WDA_NONE))
+        out = shader;
+}
+
 // Overlay window or RTSS: called with every update of the levels, and when a setting changes.
 void updateOverlayPlace()
 {
+    stayOutOfShader();
     // Also with the window hidden: then the meter is only in RTSS.
     const bool inRtss = settings.showInRtss && drawInRtss();
     if (shownInRtss && ! inRtss)
